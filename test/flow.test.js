@@ -104,10 +104,15 @@ test('New App: CEO → PM юнита → этапы по флоу → блоки
   // «Поставил я»: CEO видит свой запрос, этапы разбивки сюда не попадают
   assert.ok((await api.as(ceo, () => api('queryTasks', { authorId: ceo.id, limit: 500 }))).some(t => t.id === request.id));
 
-  // неподходящий исполнитель: отказ до создания этапов, запрос не разложен наполовину
+  // неподходящий исполнитель (отключён) на последнем этапе: отказ до создания этапов, запрос не разложен наполовину.
+  // Позицию этапа PM не обязан соблюдать — назначает любого человека юнита
   const flow = (await api.as(pm, () => api('getFlows', { unitId: request.unitId }))).new_app;
-  const wrong = flow.map(s => ({ ...s, assigneeId: s.release ? '' : lead.id, dueDate: '' }));
-  await api.as(pm, () => assert.rejects(() => api('decomposeRequest', { taskId: request.id, plan: wrong }), /выберите человека/));
+  const gone = await api('createPerson', { name: 'Ушёл', email: 'gone@x.ru', access: 'member', positionId: 'd_aso' });
+  await api('setMember', { unitId: request.unitId, personId: gone.id });
+  await api('updatePerson', { id: gone.id, active: false });
+  const wrong = flow.map(s => ({ ...s, assigneeId: s.release ? '' : s.key === 'l10n' ? gone.id : lead.id, dueDate: '' }));
+  await api.as(pm, () => assert.rejects(() => api('decomposeRequest', { taskId: request.id, plan: wrong }), /отключён/));
+  assert.equal((await api.as(pm, () => api('getBoard', { unitId: request.unitId }))).tasks.filter(t => t.parentId === request.id).length, 0);
 
   // PM раскладывает запрос по флоу
   const stages = await api.as(pm, () => api('decomposeRequest', { taskId: request.id }));

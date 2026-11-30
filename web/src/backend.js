@@ -738,7 +738,7 @@ export function createBackend(db, opts = {}) {
   }
 
   /**
-   * Позиции разграничены: этап ведёт человек его позиции, релиз — только RM (у обычных задач позиция — это
+   * Позиции разграничены: этап ведёт человек его позиции (CEO/PM юнита могут назначить любого), релиз — только RM (у обычных задач позиция — это
    * «кто видит», её можно задать отдельно от исполнителя). Кто не в юните — проверяют другие правила.
    */
   async function fitsAssignee(unitId, { kind, step, departmentId }, assigneeId) {
@@ -751,6 +751,9 @@ export function createBackend(db, opts = {}) {
       if (person.access !== 'rm') fail(`Релиз ведёт релиз-менеджер: ${person.name} им не является`, 'RULE');
       return;
     }
+    // CEO и PM юнита назначают этап на любого человека юнита (тексты в дизайне — копирайтеру и т. п.);
+    // позицию этапа проверяем только у остальных (лид раздаёт своим людям)
+    if (kind === 'stage' && await rpc('can_manage', { p_unit: unitId })) return;
     // позиция этапа — по флоу (шаг → позиция), а не текущая позиция задачи (её могли сбить прежние назначения)
     if (kind === 'stage') departmentId = (await stagePosition(unitId, step)) || departmentId;
     if (kind === 'stage' && departmentId && !person.positionIds.includes(departmentId)) {

@@ -105,8 +105,12 @@ test('сценарии: роли × позиции × жизненный цик�
   });
 
   // ---------- разграничение по позициям ----------
-  await check('PM не ставит на этап дизайна QA', () => mustFail(api.as(pm, () => api('updateTask', { id: st.design.id, patch: { assigneeId: qa.id } })), /позиц|не «/i));
-  await check('PM не ставит на этап iOS дизайнера', () => mustFail(api.as(pm, () => api('updateTask', { id: st.ios.id, patch: { assigneeId: des.id } }))));
+  // CEO/PM назначают этап на любого человека юнита («Тексты в дизайне» — ASO-специалисту), позиция этапа остаётся по флоу
+  await check('PM ставит «Тексты в дизайне» на ASO-специалиста', async () => {
+    const t = await api.as(pm, () => api('updateTask', { id: st.retext.id, patch: { assigneeId: aso.id } }));
+    assert.equal(t.assigneeId, aso.id); assert.equal(t.departmentId, 'd_design');
+    await api.as(pm, () => api('updateTask', { id: st.retext.id, patch: { assigneeId: lead.id } }));
+  });
   await check('релиз ведёт только RM', () => mustFail(api.as(pm, () => api('updateTask', { id: st.release.id, patch: { assigneeId: aso.id } })), /релиз-менеджер/i));
   await check('RM без позиции Release Manager создать нельзя', () => mustFail(api('createPerson', { name: 'RM2', email: 'rm2@x.ru', access: 'rm', positionId: 'd_ios' }), /Release Manager/));
   await check('ждущие этапы исполнители не видят', async () => {
