@@ -377,6 +377,8 @@ export function filterTasks(opts = {}) {
   const asoTeam = asoBoard(team);
   const product = isProductTeam(team);
   return S.board.tasks.filter(t => {
+    // этап «в плане» на доске не стоит — сюда он попадает, только когда открыт по ссылке из запроса
+    if (t.num === 0) return false;
     // Product Team — продуктовая работа: запросы New App, апдейты и реджекты юнита (не этапы); переключатель «Все / Новые / Апдейты / Реджекты»
     if (product) {
       // запрос на бэкенд от разработчика — тоже работа PM: в Product Team (во «Все»)

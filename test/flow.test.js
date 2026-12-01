@@ -136,7 +136,14 @@ test('New App: CEO → PM юнита → этапы по флоу → блоки
   // тексты ждут графики (онбординг и ASO), а исполнители ждущих этапов не видят
   await api.as(aso, () => assert.rejects(() => api('updateTask', { id: by.meta.id, patch: { status: 'in_progress' } }), /заблокирован.*Onboarding & ASO/));
   await api.as(ios, async () => assert.ok(!(await api('getBoard', { unitId: gold.id })).tasks.some(t => t.id === by.ios.id)));
-  assert.ok((await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.some(t => t.id === by.ios.id)); // PM видит всю цепочку
+  // этап «в плане»: без номера, нет на доске и у PM/CEO, в счётчиках и в поиске — только в плане запроса
+  assert.equal(by.ios.num, 0);
+  assert.ok(by.design.num > 0);
+  assert.ok(!(await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.some(t => t.id === by.ios.id));
+  assert.ok(!(await api.as(ceo, () => api('getBoard', { unitId: gold.id }))).tasks.some(t => t.id === by.ios.id));
+  assert.ok((await api.as(pm, () => api('getBoard', { unitId: gold.id, only: by.ios.id }))).tasks.some(t => t.id === by.ios.id)); // по ссылке открывается
+  assert.ok(!(await api.as(ceo, () => api('queryTasks', { q: 'iOS' }))).some(t => t.id === by.ios.id));
+  assert.equal((await api.as(pm, () => api('getTaskTree', { id: request.id }))).descendants.find(n => n.id === by.ios.id).planned, true);
   await api.as(ios, async () => assert.ok(!(await api('getNotifications', {})).some(n => n.taskId === by.ios.id))); // и уведомления нет
   await finish(api, lead, pm, by.design.id);
   // дизайн готов — метаданные сразу, графика у дизайн-лида; после графики — тексты, параллельно разработке; iOS открылся
@@ -144,6 +151,10 @@ test('New App: CEO → PM юнита → этапы по флоу → блоки
   await finish(api, lead, pm, by.art.id);
   await api.as(aso, () => api('updateTask', { id: by.meta.id, patch: { status: 'in_progress' } }));
   await api.as(ios, async () => assert.ok((await api('getBoard', { unitId: gold.id })).tasks.some(t => t.id === by.ios.id)));
+  // открылся — получил номер и появился и у CEO; релиз всё ещё в плане
+  const opened = (await api.as(ceo, () => api('getBoard', { unitId: gold.id }))).tasks;
+  assert.ok(opened.find(t => t.id === by.ios.id).num > by.design.num);
+  assert.ok(!opened.some(t => t.id === by.release.id));
   await finish(api, ios, pm, by.ios.id);
   // QA нашёл баги — «Вернуть в разработку»: iOS снова в работе с комментарием, QA ждёт
   assert.equal(await api.as(qa, () => api('qaReturn', { taskId: by.qa.id, text: 'Краш на онбординге', url: 'https://docs.google.com/bug1' })), 1);
@@ -262,7 +273,7 @@ test('интеграция: этап после QA у iOS-лида; PM доба�
   const integr = await api.as(pm, () => api('addStage', { requestId: request.id, key: 'integr' }));
   assert.equal(integr.step, 'integr');
   assert.deepEqual(integr.dependsOn, [st.qa.id]);
-  const rel = async () => (await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.find(t => t.id === st.release.id);
+  const rel = async () => (await api.as(pm, () => api('getBoard', { unitId: gold.id, only: st.release.id }))).tasks.find(t => t.id === st.release.id);
   assert.ok((await rel()).dependsOn.includes(integr.id));
   await api.as(pm, () => assert.rejects(() => api('addStage', { requestId: request.id, key: 'integr' }), /уже есть/));
   // у этапа есть подзадача
@@ -283,7 +294,7 @@ test('интеграция: этап после QA у iOS-лида; PM доба�
   const us = Object.fromEntries((await api.as(pm, () => api('decomposeRequest', { taskId: upd.id }))).map(t => [t.step, t]));
   const store = await api.as(pm, () => api('addStage', { requestId: upd.id, key: 'store' }));
   assert.equal(store.departmentId, 'd_aso');
-  assert.ok((await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.find(t => t.id === us.release.id).dependsOn.includes(store.id));
+  assert.ok((await api.as(pm, () => api('getBoard', { unitId: gold.id, only: us.release.id }))).tasks.find(t => t.id === us.release.id).dependsOn.includes(store.id));
 });
 
 test('статусы приложения и флоу настраиваются', async () => {
@@ -1053,13 +1064,31 @@ test('удалить тестовые данные: демо-юнит, демо-
   assert.equal(await left('select 1 from people where id in ($1, $2)', [pm.id, ceo.id]), 2);
 });
 
+test('этап в плане открывается, если зависимость ушла в архив или удалена; в плане его не раздать и не продублировать', async () => {
+  const api = await setup();
+  const { ceo, pm, gold } = await studio(api);
+  const { request } = await api.as(ceo, () => api('createApp', { name: 'Plan', unitId: gold.id }));
+  const by = Object.fromEntries((await api.as(pm, () => api('decomposeRequest', { taskId: request.id }))).map(t => [t.step, t]));
+  const num = async id => (await api.pg.query('select num from tasks where id = $1', [id])).rows[0].num;
+  assert.equal(await num(by.meta.id), 0);
+  await api.as(pm, () => assert.rejects(() => api('splitTask', { taskId: by.meta.id, items: [{ title: 'x' }] }), /в плане/));
+  // графика ушла в архив мимо «Убрать этап» — тексты (ждали только её) открываются
+  await api.as(ceo, () => api('updateTask', { id: by.art.id, patch: { archived: true } }));
+  assert.ok(await num(by.meta.id) > 0);
+  // дизайн удалён — iOS и метаданные (ждали только его) открываются
+  await api.as(ceo, () => api('deleteTask', { id: by.design.id }));
+  assert.ok(await num(by.ios.id) > 0);
+  assert.ok(await num(by.store.id) > 0);
+  assert.equal(await num(by.qa.id), 0); // QA по-прежнему ждёт iOS
+});
+
 test('ссылки общие на запрос: из запроса и из этапа — всей семье; другая своя ссылка этапа не перезаписывается; снятие — так же', async () => {
   const api = await setup();
   const { ceo, pm, gold } = await studio(api);
   const { request } = await api.as(ceo, () => api('createApp', { name: 'Dual', unitId: gold.id }));
   const stages = await api.as(pm, () => api('decomposeRequest', { taskId: request.id }));
   const design = stages.find(t => t.step === 'design'), ios = stages.find(t => t.step === 'ios');
-  const linksOf = async id => (await api.as(ceo, () => api('getBoard', { unitId: gold.id }))).tasks.find(t => t.id === id).links || {};
+  const linksOf = async id => (await api.as(ceo, () => api('getBoard', { unitId: gold.id, only: id }))).tasks.find(t => t.id === id).links || {};
   // в запрос — после разбивки: этапы получили
   await api.as(ceo, () => api('setTaskLink', { taskId: request.id, fieldId: 'lf_figma', url: 'https://figma.com/file/a' }));
   assert.equal((await linksOf(design.id)).lf_figma, 'https://figma.com/file/a');
@@ -1353,7 +1382,7 @@ test('метки этапа разработки: аккаунт (New App), те
   // у апдейта аккаунта нет в метках
   const upd = await api.as(ceo, () => api('createRequest', { appId: request.appId, type: 'update', title: 'x' }));
   const ub = Object.fromEntries((await api.as(pm, () => api('decomposeRequest', { taskId: upd.id }))).map(t => [t.step, t]));
-  const uf = (await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.find(t => t.id === ub.ios.id).flags;
+  const uf = (await api.as(pm, () => api('getBoard', { unitId: gold.id, only: ub.ios.id }))).tasks.find(t => t.id === ub.ios.id).flags;
   assert.equal(uf.account, '');
 });
 

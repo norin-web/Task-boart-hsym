@@ -179,7 +179,7 @@ function buildPanel(t) {
       appOfTask(t) && [h('button', { class: 'unit-link crumb-task', title: 'Открыть приложение', onclick: () => navigate({ view: 'app', id: appOfTask(t).id }) },
         appMark(appOfTask(t), 'crumb-app-ic'), h('span', { class: 'crumb-label' }, appOfTask(t).name)), h('span', null, '/')],
       t.parentId && crumbChain(t),
-      h('span', { class: 'key-badge' }, taskKey(t)),
+      h('span', { class: 'key-badge', title: t.num === 0 ? 'Этап в плане: карточка появится на досках, когда закроют предыдущие' : null }, taskKey(t) || 'в плане'),
       t.archived && h('span', { class: 'badge' }, 'в архиве')),
     h('span', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Действия', 'aria-haspopup': 'menu', onclick: e => { e.stopPropagation(); panelMenu(e.currentTarget, t, staff); } }, icon('more', 18)),
@@ -322,7 +322,7 @@ function flowBlock(t) {
     return h('div', { class: 'rq-stage st-' + st + (n.id === t.id ? ' current' : '') },
       h('span', { class: 'rq-ic', title: LABEL[st] }, statusIcon(st === 'blocked' ? 'todo' : st, 16)),
       h('button', { class: 'link-btn rq-stitle', onclick: () => peekTask(n.unit.id, n.id) }, stageName(n.title)),
-      h('span', { class: 'muted rq-state' }, LABEL[st]),
+      h('span', { class: 'muted rq-state' }, st === 'blocked' && n.planned ? 'в плане' : LABEL[st]), // «в плане» — карточки на досках ещё нет
       releaseReady && manage
         ? h('button', { class: 'btn primary sm', onclick: () => import('./apps.js').then(m => m.sendRelease(n.id)).then(reload) }, icon('rocket', 13), 'Передать в релиз')
         : n.assigneeId ? avatar(personById(n.assigneeId), 'sm') : h('span', { class: 'muted rq-who' }, n.step === 'release' ? 'RM' : '—'));

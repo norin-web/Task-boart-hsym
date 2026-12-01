@@ -120,7 +120,8 @@ test('сценарии: роли × позиции × жизненный цик�
     }
   });
   await check('каждый видит свой этап: лид — дизайн', async () => assert.ok((await api.as(lead, () => api('getBoard', { unitId: gold.id }))).tasks.some(t => t.id === st.design.id)));
-  await check('PM видит всю цепочку', async () => assert.equal((await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.filter(t => t.step).length, 10));
+  await check('на доске PM — только открытый дизайн, остальные этапы в плане запроса', async () => assert.deepEqual((await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.filter(t => t.step).map(t => t.step), ['design']));
+  await check('в плане запроса PM видит всю цепочку', async () => assert.equal((await api.as(pm, () => api('getTaskTree', { id: request.id }))).descendants.filter(n => n.kind === 'stage').length, 10));
   await check('iOS не двигает чужой этап (дизайн)', () => mustFail(api.as(ios, () => api('updateTask', { id: st.design.id, patch: { status: 'in_progress' } }))));
   await check('сотрудник не создаёт задачи', () => mustFail(api.as(des, () => api('createTask', { unitId: gold.id, title: 'x' }))));
   await check('лид не создаёт задачи', () => mustFail(api.as(lead, () => api('createTask', { unitId: gold.id, title: 'x' }))));

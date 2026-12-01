@@ -1250,7 +1250,8 @@ test('разнести по этапам: пройденные — готово,
   const kind = t => (unit.settings.columns.find(c => c.id === t.status) || {}).kind;
   const stagesOf = app => Object.fromEntries(board.filter(t => t.appId === app.id && t.kind === 'stage').map(t => [t.step, kind(t)]));
   const sDev = stagesOf(aDev);
-  assert.deepEqual([sDev.design, sDev.art, sDev.ios, sDev.qa], ['done', 'done', 'progress', 'todo']);
+  // QA ждёт разработку — «в плане»: на доске его нет (и у CEO), появится, когда закроют iOS
+  assert.deepEqual([sDev.design, sDev.art, sDev.ios, sDev.qa], ['done', 'done', 'progress', undefined]);
   assert.equal(board.find(t => t.appId === aDev.id && t.step === 'design').assigneeId, designer.id);
   assert.equal(board.find(t => t.appId === aDev.id && t.step === 'ios').assigneeId, dev.id);
   const sRel = stagesOf(aRel);

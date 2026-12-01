@@ -132,7 +132,8 @@ export const activeDepts = () => S.departments.filter(d => !d.archived).sort(byO
 export const deptById = id => (id ? S.departments.find(d => d.id === id) : null);
 /** Участники текущего юнита: [{ personId, departmentId }]. */
 export const members = () => (S.board ? S.board.members : []);
-export const taskKey = t => (t._temp ? '…' : S.board.unit.key + '-' + t.num);
+/** Ключ «MVP-46»; у этапа «в плане» (ещё не открылся, num = 0) — пусто. */
+export const taskKey = t => (t._temp ? '…' : t.num === 0 ? '' : S.board.unit.key + '-' + t.num);
 /** Поле-приоритет юнита (одно): варианты по порядку — от низкого к высокому. */
 export const priorityField = () => activeFields().find(f => f.role === 'priority' && f.type === 'select');
 /** Приоритет задачи: { opt, rank 0…1, top } или null, если не задан. */

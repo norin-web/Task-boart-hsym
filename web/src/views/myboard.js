@@ -169,7 +169,7 @@ function draw(page, data) {
 
   // карточка — та же, что на досках юнитов (taskCard), со своим окружением: задачи здесь из разных юнитов
   const env = {
-    key: t => { const u = unitById(t.unitId); return u ? u.key + '-' + t.num : ''; },
+    key: t => { const u = unitById(t.unitId); return u && t.num ? u.key + '-' + t.num : ''; },
     builtins: { department: {}, assignee: { hidden: true }, dueDate: {} }, // исполнитель тут — я сам
     fields: data.fields || [], missing: () => [], byId: () => null, kids: () => [],
     done: t => groupOf(data, t) === 'done' && !t.onTest,

@@ -719,7 +719,8 @@ $$;
 create or replace function open_deps(p_deps jsonb) returns text
 language sql stable security definer set search_path = public as $$
   select string_agg(t.title, ', ' order by t.title) from tasks t
-   where t.id in (select jsonb_array_elements_text(coalesce(p_deps, '[]'::jsonb))) and not task_done(t.id);
+   -- архивный этап (убрали из запроса) никого не держит
+   where t.id in (select jsonb_array_elements_text(coalesce(p_deps, '[]'::jsonb))) and not t.archived and not task_done(t.id);
 $$;
 
 -- ---------- проверки на уровне строк ----------
@@ -947,6 +948,9 @@ begin
   if not app_system() and not exists (select 1 from tasks where id = p_task and can_manage(unit_id)) then
     raise exception 'Недостаточно прав для этого действия' using errcode = '42501';
   end if;
+  if exists (select 1 from tasks where id = p_task and num = 0) then
+    raise exception 'Этап ещё в плане — дублировать можно, когда он откроется' using errcode = 'P0001';
+  end if;
   perform set_config('app.system', 'on', true);
   insert into tasks (id, unit_id, num, title, description, status, assignee_id, department_id, due_date, ord,
                      fields, checklist, archived, done_at, created_by, created_at, updated_at, parent_id, kind, team_id)
@@ -1128,6 +1132,7 @@ begin
     raise exception 'Раздать может лид — свою задачу (или PM юнита)' using errcode = '42501';
   end if;
   if task_done(t.id) then raise exception 'Задача уже готова' using errcode = 'P0001'; end if;
+  if t.num = 0 then raise exception 'Этап ещё в плане — раздать можно, когда он откроется' using errcode = 'P0001'; end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Добавьте хотя бы одну подзадачу' using errcode = 'P0001'; end if;
   select c ->> 'id' into v_first from units u, jsonb_array_elements(u.settings -> 'columns') c where u.id = t.unit_id limit 1;
   perform set_config('app.system', 'on', true);
@@ -2737,7 +2742,7 @@ begin
     select id from vis
     union select jsonb_array_elements_text(depends_on) from vis where depends_on <> '[]'::jsonb)
   select t.id from tasks t join units u on u.id = t.unit_id
-   where t.id = any(p_ids) and t.id in (select id from allowed)
+   where t.id = any(p_ids) and t.id in (select id from allowed) and not t.archived  -- архивный этап никого не держит
      and not exists (select 1 from jsonb_array_elements(u.settings -> 'columns') c where c ->> 'id' = t.status and c ->> 'kind' = 'done');
 end $$;
 revoke execute on function open_task_ids(text[]) from public, anon;
@@ -2749,7 +2754,7 @@ language sql stable set search_path = public as $$
   base as (
     select t.id, t.unit_id, t.status, t.due_date, t.done_at, t.depends_on, u.settings
       from tasks t join units u on u.id = t.unit_id
-     where not t.archived
+     where not t.archived and t.num <> 0  -- этапы «в плане» (ещё не открывались) не считаются ни у кого
   ),
   -- этапы, которые ждут незакрытых предыдущих, у не-администраторов не считаются (как на доске); зависимости проверяем разом
   od as (
@@ -2847,7 +2852,7 @@ create policy tasks_update on tasks for update to authenticated
 create or replace function search_task_ids(p_q text, p_limit int) returns setof text
 language sql stable set search_path = public as $$
   select t.id from tasks t join units u on u.id = t.unit_id
-   where not t.archived and not u.archived
+   where not t.archived and not u.archived and t.num <> 0  -- этап «в плане» в поиске не находится, пока не откроется
      and (u.key || '-' || t.num || ' ' || t.title || ' ' || t.description)
          ilike '%' || replace(replace(replace(coalesce(p_q, ''), '\', '\\'), '%', '\%'), '_', '\_') || '%'
    order by (upper(u.key || '-' || t.num) = upper(trim(coalesce(p_q, '')))) desc, t.updated_at desc, t.id
@@ -3743,7 +3748,8 @@ create trigger rename_app_tasks after update of name on apps for each row execut
 create or replace function open_deps(p_deps jsonb) returns text
 language sql stable security definer set search_path = public as $$
   select string_agg(naming_stage(t.title), ', ' order by naming_stage(t.title)) from tasks t
-   where t.id in (select jsonb_array_elements_text(coalesce(p_deps, '[]'::jsonb))) and not task_done(t.id);
+   -- архивный этап (убрали из запроса) никого не держит
+   where t.id in (select jsonb_array_elements_text(coalesce(p_deps, '[]'::jsonb))) and not t.archived and not task_done(t.id);
 $$;
 
 -- Может ли вошедший прочитать задачу — то же выражение, что правило tasks_read (держать вместе с ним!):
@@ -3945,3 +3951,56 @@ grant execute on function set_request_topic(text, text) to authenticated;
 
 -- Синхронизация RF из Google-таблицы отменена (2026-12-01): функция, если уже создана, удаляется.
 drop function if exists rf_sheet_sync(jsonb, boolean);
+
+-- Этапы «в плане» (решение владельца 2026-12-01): этап, который ждёт незакрытых предыдущих, создаётся без номера (num = 0) —
+-- его нет ни на одной доске, в счётчиках и в поиске (и у CEO/PM), виден только как план в запросе. Как только все предыдущие
+-- закрыты — получает номер и встаёт в конец своей колонки. Выданный номер остаётся (возврат QA снова «ждёт» — карточка уже была).
+create or replace function stage_plan_open() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.num = 0 and new.kind = 'stage' and not new.archived and open_deps(new.depends_on) is null then
+    new.num := next_task_num(new.unit_id);
+    new.ord := coalesce((select max(ord) from tasks where unit_id = new.unit_id and status = new.status and id <> new.id), 0) + 1;
+  end if;
+  return new;
+end $$;
+drop trigger if exists stage_plan_open on tasks;
+create trigger stage_plan_open before update on tasks for each row execute function stage_plan_open();
+revoke execute on function stage_plan_open() from public, anon, authenticated;
+
+-- Задача закрылась, ушла в архив или удалена — этапы в плане, которые ждали её, перепроверяются (номер выдаёт stage_plan_open выше)
+create or replace function stage_plan_wake() returns trigger language plpgsql security definer set search_path = public as $$
+declare v_sys text := current_setting('app.system', true); v_id text := case when tg_op = 'DELETE' then old.id else new.id end;
+begin
+  if not exists (select 1 from tasks d where d.depends_on ? v_id and d.num = 0 and d.kind = 'stage' and not d.archived) then return null; end if;
+  if tg_op = 'UPDATE' and not new.archived and not task_done(new.id) then return null; end if;
+  perform set_config('app.system', 'on', true);
+  update tasks set num = 0 where depends_on ? v_id and num = 0 and kind = 'stage' and not archived;
+  perform set_config('app.system', coalesce(nullif(v_sys, ''), 'off'), true);
+  return null;
+end $$;
+drop trigger if exists stage_plan_wake on tasks;
+create trigger stage_plan_wake after update of status, archived on tasks for each row
+  when (old.status is distinct from new.status or old.archived is distinct from new.archived) execute function stage_plan_wake();
+drop trigger if exists stage_plan_wake_del on tasks;
+create trigger stage_plan_wake_del after delete on tasks for each row execute function stage_plan_wake();
+revoke execute on function stage_plan_wake() from public, anon, authenticated;
+
+-- Разово: уже разложенные запросы — ждущие этапы, которые ни разу не начинали (колонка «к выполнению»), без комментариев,
+-- своих ссылок и подзадач, переводятся в план (номер снимается; новый дадут при открытии). Счётчик номеров юнита не откатывается.
+do $$
+declare v_sys text := current_setting('app.system', true);
+begin
+  if exists (select 1 from app_settings where key = 'once_stage_plan') then return; end if;
+  perform set_config('app.system', 'on', true);
+  update tasks t set num = 0
+   where t.kind = 'stage' and not t.archived and t.num <> 0 and coalesce(t.started_at, '') = ''
+     and t.depends_on <> '[]'::jsonb and open_deps(t.depends_on) is not null and not task_done(t.id)
+     and not exists (select 1 from comments c where c.task_id = t.id)
+     and not exists (select 1 from tasks k where k.parent_id = t.id)
+     and not exists (select 1 from task_links l where l.task_id = t.id
+                      and l.url is distinct from (select l2.url from task_links l2 where l2.task_id = t.parent_id and l2.field_id = l.field_id))
+     and coalesce((select c ->> 'kind' from units u, jsonb_array_elements(u.settings -> 'columns') c
+                    where u.id = t.unit_id and c ->> 'id' = t.status), 'todo') = 'todo';
+  perform set_config('app.system', coalesce(nullif(v_sys, ''), 'off'), true);
+  insert into app_settings (key, value, updated_at) values ('once_stage_plan', 'true'::jsonb, '') on conflict (key) do nothing;
+end $$;

@@ -259,6 +259,8 @@ const unitOut = r => ({
   icon: r.icon || '', // картинка юнита (data:image), пусто — буквы ключа
 });
 
+/** Ключ задачи «MVP-46»; у этапа «в плане» (ещё не открылся, num = 0) ключа нет. */
+const keyOf = (u, num) => (num ? `${u.key}-${num}` : '');
 const taskOut = r => ({
   id: r.id, unitId: r.unit_id, num: r.num, title: r.title, topic: r.topic || '', backendNeed: r.backend_need || '', description: r.description, status: r.status,
   assigneeId: r.assignee_id, departmentId: r.department_id || '', dueDate: r.due_date, order: r.ord,
@@ -627,7 +629,7 @@ export function createBackend(db, opts = {}) {
       const P = Object.fromEntries(parentRows.map(r => [r.id, r]));
       for (const t of withParent) {
         const r = P[t.parent_id], u = r && U[r.unit_id];
-        if (r && u) parents[t.id] = { id: r.id, key: `${u.key}-${r.num}`, title: r.title, kind: r.kind || '', unit: { id: u.id, name: u.name, color: u.color } };
+        if (r && u) parents[t.id] = { id: r.id, key: keyOf(u, r.num), title: r.title, kind: r.kind || '', unit: { id: u.id, name: u.name, color: u.color } };
       }
     }
     return { stats, parents };
@@ -809,16 +811,17 @@ export function createBackend(db, opts = {}) {
    * CEO и PM юнита видят всю цепочку. rows — строки tasks; возвращает без ждущих.
    */
   async function hideWaiting(rows) {
+    rows = rows.filter(r => r.num !== 0); // этап «в плане» не виден никому, даже если его зависимость удалена или не видна
     const deps = [...new Set(rows.flatMap(r => json(r.depends_on, []) || []))];
     if (!deps.length) return rows;
     const known = Object.fromEntries(rows.map(r => [r.id, r]));
     const missing = deps.filter(id => !known[id]);
-    const more = missing.length ? await run(T('tasks').select('id,unit_id,status').in('id', missing)) : [];
+    const more = missing.length ? await run(T('tasks').select('id,unit_id,status,archived').in('id', missing)) : [];
     const all_ = { ...known, ...Object.fromEntries(more.map(r => [r.id, r])) };
     const unitIds = [...new Set(Object.values(all_).map(r => r.unit_id))];
     const units = unitIds.length ? await run(T('units').select('id,settings').in('id', unitIds)) : [];
     const ST = Object.fromEntries(units.map(u => [u.id, unitSettings(u.settings)]));
-    const done = r => !!r && !!ST[r.unit_id] && kindOf(ST[r.unit_id], r.status) === 'done';
+    const done = r => !!r && (r.archived || (!!ST[r.unit_id] && kindOf(ST[r.unit_id], r.status) === 'done')); // архивный — не держит
     // зависимости, не видные этому человеку (чужая позиция), — одним вопросом к базе: какие из них не закрыты
     const hidden = deps.filter(id => !all_[id]);
     const got = hidden.length ? await rpc('open_task_ids', { p_ids: hidden }) : [];
@@ -906,9 +909,9 @@ export function createBackend(db, opts = {}) {
     if (Array.isArray(agg)) {
       counts = Object.fromEntries(agg.map(r => [r.unit_id, { todo: r.todo, in_progress: r.in_progress, done: r.done, overdue: r.overdue, ...(r.review ? { review: r.review } : {}), doneWeek: r.done_week }]));
     } else {
-      const [rows, staff] = await Promise.all([all(() => T('tasks').select('id,unit_id,status,due_date,done_at,depends_on').eq('archived', false).order('id')), rpc('is_staff', {})]);
+      const [rows, staff] = await Promise.all([all(() => T('tasks').select('id,unit_id,num,status,due_date,done_at,depends_on').eq('archived', false).order('id')), rpc('is_staff', {})]);
       // числа в сайдбаре — то, что человек видит на доске: ждущие этапы у участников скрыты и не считаются
-      counts = countTasks(units, staff ? rows : await hideWaiting(rows), day, weekAgo);
+      counts = countTasks(units, staff ? rows.filter(r => r.num !== 0) : await hideWaiting(rows), day, weekAgo);
     }
     const byUnit = {};
     for (const m of members) (byUnit[m.unit_id] = byUnit[m.unit_id] || []).push(m.person_id);
@@ -1023,7 +1026,7 @@ export function createBackend(db, opts = {}) {
         id: a.id, action: a.action, field: a.field, actorId: a.actor_id, at: a.at, ref,
         label, fromText: text(fromText), toText: text(toText),
         unit: u ? { id: u.id, name: u.name, key: u.key, color: u.color } : null,
-        task: t ? { id: t.id, title: t.title, key: `${U[t.unit_id] ? U[t.unit_id].key : '?'}-${t.num}`, departmentId: t.department_id || '' } : null,
+        task: t ? { id: t.id, title: t.title, key: (U[t.unit_id] ? keyOf(U[t.unit_id], t.num) : ''), departmentId: t.department_id || '' } : null,
       };
     });
   }
@@ -1169,7 +1172,7 @@ export function createBackend(db, opts = {}) {
       const [units, tasks, ppl, members] = await Promise.all([
         all(() => T('units').select('id,key,name,color,settings,archived').order('id')),
         // считаем только открытые — закрытые (их большинство) не тянем
-        all(() => T('tasks').select('id,unit_id,num,title,status,assignee_id,department_id,due_date').eq('archived', false).eq('done_at', '').order('id')),
+        all(() => T('tasks').select('id,unit_id,num,title,status,assignee_id,department_id,due_date').eq('archived', false).eq('done_at', '').neq('num', 0).order('id')), // этапы «в плане» — не нагрузка
         people(),
         all(() => T('unit_members').select('unit_id,person_id').order('unit_id')),
       ]);
@@ -1191,7 +1194,7 @@ export function createBackend(db, opts = {}) {
           if (kind === 'progress') c.inProgress++;
           if (late) c.overdue++;
         };
-        const brief = { id: t.id, key: `${u.key}-${t.num}`, title: t.title, dueDate: t.due_date, assigneeId: t.assignee_id, departmentId: t.department_id || '', unit: { id: u.id, name: u.name, color: u.color } };
+        const brief = { id: t.id, key: keyOf(u, t.num), title: t.title, dueDate: t.due_date, assigneeId: t.assignee_id, departmentId: t.department_id || '', unit: { id: u.id, name: u.name, color: u.color } };
         if (t.assignee_id) bump(byPersonUnit[t.assignee_id] || (byPersonUnit[t.assignee_id] = {}), t.unit_id);
         if (t.assignee_id) bump(byPerson, t.assignee_id); else { unassigned++; unassignedTasks.push(brief); }
         if (t.department_id) bump(byPosition, t.department_id); else { noPosition++; noPositionTasks.push(brief); }
@@ -1228,7 +1231,7 @@ export function createBackend(db, opts = {}) {
         return found.map(id => got[id]).filter(r => r && units[r.unit_id]).map(r => {
           const u = units[r.unit_id];
           const col = columnOf(unitSettings(u.settings), r.status);
-          return { ...taskOut(r), key: `${u.key}-${r.num}`, statusName: col.name, statusKind: col.kind, statusColor: col.color, unit: { id: u.id, name: u.name, key: u.key, color: u.color } };
+          return { ...taskOut(r), key: keyOf(u, r.num), statusName: col.name, statusKind: col.kind, statusColor: col.color, unit: { id: u.id, name: u.name, key: u.key, color: u.color } };
         });
       }
       let rows = await all(() => {
@@ -1241,8 +1244,9 @@ export function createBackend(db, opts = {}) {
       });
       rows = rows.filter(r => units[r.unit_id]);
       if (p.count) return rows.length; // сколько всего (удаление человека: сколько задач останется без исполнителя) — без лимита
+      if (!ids) rows = rows.filter(r => r.num !== 0); // списки — без этапов «в плане» (count выше считает и их: исполнитель снимется со всех)
       if (p.assigneeId) rows = await hideWaiting(rows); // «Мои задачи»: ждущие этапы появятся, когда откроются
-      if (q) rows = rows.filter(r => `${units[r.unit_id].key}-${r.num} ${r.title} ${r.description}`.toLowerCase().includes(q));
+      if (q) rows = rows.filter(r => r.num !== 0 && `${units[r.unit_id].key}-${r.num} ${r.title} ${r.description}`.toLowerCase().includes(q));
       rows = rows.slice(0, Math.min(Number(p.limit) || 50, 500));
       // у запросов — сколько этапов и сколько из них готово («Мои задачи»: разложить / веду как PM)
       const reqIds = rows.filter(r => r.kind === 'request').map(r => r.id);
@@ -1259,7 +1263,7 @@ export function createBackend(db, opts = {}) {
         const u = units[r.unit_id];
         const col = columnOf(unitSettings(u.settings), r.status);
         return {
-          ...taskOut(r), key: `${u.key}-${r.num}`, statusName: col.name, statusKind: col.kind, statusColor: col.color,
+          ...taskOut(r), key: keyOf(u, r.num), statusName: col.name, statusKind: col.kind, statusColor: col.color,
           unit: { id: u.id, name: u.name, key: u.key, color: u.color },
           ...(r.kind === 'request' ? { stages: stagesOf[r.id] || { total: 0, done: 0 } } : {}),
         };
@@ -1278,11 +1282,11 @@ export function createBackend(db, opts = {}) {
       const day = today(p.today);
       const [fields, rows, units, ppl, depts, members, manages] = await Promise.all([
         unitFields(unit.id),
-        all(() => T('tasks').select('id,unit_id,status,assignee_id,due_date,depends_on').eq('unit_id', unit.id).eq('archived', false).order('id')),
+        all(() => T('tasks').select('id,unit_id,num,status,assignee_id,due_date,depends_on').eq('unit_id', unit.id).eq('archived', false).order('id')),
         all(() => T('units').select('id,name,key,color,archived').order('ord').order('id')),
         people(), departments(), unitMembers(unit.id), rpc('can_manage', { p_unit: unit.id }),
       ]);
-      const tasks = manages ? rows : await hideWaiting(rows);
+      const tasks = manages ? rows.filter(t => t.num !== 0) : await hideWaiting(rows); // этапы «в плане» не видны и CEO/PM
       const st = unitSettings(unit.settings);
       const byStatus = {}, byAssignee = {};
       let open = 0, late = 0;
@@ -1363,8 +1367,9 @@ export function createBackend(db, opts = {}) {
         only ? run(T('task_links').select('task_id,field_id,url').eq('task_id', only)) : all(() => T('task_links').select('task_id,field_id,url').eq('unit_id', unit.id).order('task_id').order('field_id')),
         rpc('can_manage', { p_unit: unit.id }),
       ]);
-      // исполнителям ждущие этапы не показываем; CEO и PM юнита видят всю цепочку (с пометкой «ждёт»)
-      const tasks = manages ? allTasks : await hideWaiting(allTasks);
+      // исполнителям ждущие этапы не показываем; CEO и PM юнита видят открывавшиеся (с пометкой «ждёт»), этапы «в плане» — нет:
+      // они только в плане запроса (открыть карточку такого этапа по ссылке — можно)
+      const tasks = manages ? allTasks.filter(t => only || t.num !== 0 || t.id === p.taskId) : await hideWaiting(allTasks);
       const cc = Object.fromEntries((counts || []).map(c => [c.task_id, Number(c.n)]));
       const lk = {};
       links.forEach(l => { (lk[l.task_id] || (lk[l.task_id] = {}))[l.field_id] = l.url; });
@@ -1509,8 +1514,12 @@ export function createBackend(db, opts = {}) {
         if (app.unit_id !== unit.id) fail('Приложение из другого юнита — выберите приложение этого юнита');
       }
       await fitsAssignee(unit.id, { kind: p.kind, step: str(p.step, 30), departmentId: await validDept(p.departmentId) || await memberDept(unit.id, assignee) }, assignee);
+      // этап, который ждёт незакрытых предыдущих, — «в плане»: без номера, ни на одной доске; номер даст база, когда он откроется
+      const deps0 = (Array.isArray(p.dependsOn) ? p.dependsOn : []).map(x => str(x, 40)).filter(Boolean).slice(0, 20);
+      const planned = p.kind === 'stage' && deps0.length > 0 && !!(await rpc('open_deps', { p_deps: deps0 }));
+      if (planned && !(await rpc('can_manage', { p_unit: unit.id }))) fail('Создавать задачи могут CEO и PM юнита', 'FORBIDDEN');
       const task = {
-        id: uid('t'), unit_id: unit.id, num: (await rpc('next_task_num', { p_unit: unit.id })) ?? fail('Создавать задачи могут CEO и PM юнита', 'FORBIDDEN'),
+        id: uid('t'), unit_id: unit.id, num: planned ? 0 : (await rpc('next_task_num', { p_unit: unit.id })) ?? fail('Создавать задачи могут CEO и PM юнита', 'FORBIDDEN'),
         title: req(str(p.title, 500), 'Название задачи'), topic: str(p.topic, 500), description: str(p.description, 20000), status,
         assignee_id: assignee, department_id: (await validDept(p.departmentId)) || (await memberDept(unit.id, assignee)),
         team_id: await validTeam(p.teamId), reviewer_id: '',
@@ -1519,7 +1528,7 @@ export function createBackend(db, opts = {}) {
         archived: false, done_at: kindOf(st, status) === 'done' ? ts : '', created_by: actor(ctx), created_at: ts, updated_at: ts,
         parent_id: p.parentId ? (await findTask(p.parentId)).id : '', kind: TASK_KINDS.includes(p.kind) ? p.kind : '',
         app_id: str(p.appId, 40), request_type: p.kind === 'request' && REQUEST_TYPES[p.requestType] ? p.requestType : '',
-        step: str(p.step, 30), depends_on: (Array.isArray(p.dependsOn) ? p.dependsOn : []).map(x => str(x, 40)).filter(Boolean).slice(0, 20),
+        step: str(p.step, 30), depends_on: deps0,
         is_test: !!p.test, started_at: kindOf(st, status) === 'todo' ? '' : ts, spec_url: linkUrl(p.specUrl),
         flow_steps: (Array.isArray(p.flowSteps) ? p.flowSteps : []).map(x => str(x, 30)).filter(Boolean).slice(0, 20),
       };
@@ -1709,7 +1718,7 @@ export function createBackend(db, opts = {}) {
         const u = U[r.unit_id];
         const col = u ? columnOf(u.st, r.status) : { name: r.status, kind: 'todo', color: '' };
         return {
-          id: r.id, key: u ? `${u.key}-${r.num}` : '', title: r.title, kind: r.kind || '', parentId: r.parent_id || '', requestType: r.request_type || '',
+          id: r.id, key: u ? keyOf(u, r.num) : '', planned: r.num === 0, title: r.title, kind: r.kind || '', parentId: r.parent_id || '', requestType: r.request_type || '',
           unit: u ? { id: u.id, name: u.name, color: u.color } : null, status: r.status,
           statusName: col.name, statusKind: col.kind, statusColor: col.color || '',
           assigneeId: r.assignee_id, dueDate: r.due_date, archived: !!r.archived, step: r.step || '', dependsOn: json(r.depends_on, []) || [],
@@ -1768,11 +1777,11 @@ export function createBackend(db, opts = {}) {
       const fromSt = unitSettings(from.settings), toSt = unitSettings(to.settings);
       const kind = kindOf(fromSt, t.status);
       const status = toSt.columns.some(c => c.id === t.status) ? t.status : (toSt.columns.find(c => c.kind === kind) || toSt.columns[0]).id;
-      const num = await rpc('next_task_num', { p_unit: to.id });
+      const num = t.num === 0 ? 0 : await rpc('next_task_num', { p_unit: to.id }); // этап «в плане» и в новом юните без номера
       await run(T('tasks').update({
         unit_id: to.id, num, status, ord: (await maxOrd('tasks', { unit_id: to.id, status })) + 1, updated_at: now(),
       }).eq('id', t.id));
-      await log([{ unitId: to.id, taskId: t.id, action: 'move', field: 'unit', from: `${from.key}-${t.num}`, to: `${to.key}-${num}` }], ctx);
+      await log([{ unitId: to.id, taskId: t.id, action: 'move', field: 'unit', from: keyOf(from, t.num), to: keyOf(to, num) }], ctx);
       return taskOut(await findTask(t.id));
     },
 
@@ -2281,7 +2290,7 @@ export function createBackend(db, opts = {}) {
           const stages = own.filter(t => t.parent_id === r.id && t.kind !== 'request');
           const done = stages.filter(doneRow);
           return {
-            id: r.id, unitId: r.unit_id, key: U[r.unit_id] ? `${U[r.unit_id].key}-${r.num}` : '', title: r.title, type: r.request_type,
+            id: r.id, unitId: r.unit_id, key: U[r.unit_id] ? keyOf(U[r.unit_id], r.num) : '', title: r.title, type: r.request_type,
             assigneeId: r.assignee_id, dueDate: r.due_date, done: doneRow(r), statusKind: kindOfRow(r),
             priority: (json(r.fields, {}) || {})[PRIORITY_FIELD] || '', createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at || '', flowSteps: json(r.flow_steps, []) || [],
             stages: stages.map(t => ({ id: t.id, unitId: t.unit_id, step: t.step, title: t.title, assigneeId: t.assignee_id, kind: kindOfRow(t),
@@ -2562,7 +2571,7 @@ export function createBackend(db, opts = {}) {
       const blocked = t => !done(t) && (json(t.depends_on, []) || []).some(id => byId[id] && !done(byId[id]));
       const staleBefore = new Date(Date.now() - Math.max(1, Number(staleRow) || 7) * 864e5).toISOString();
       const reviewBefore = new Date(Date.now() - 2 * 864e5).toISOString();
-      const key = t => `${U[t.unit_id].key}-${t.num}`;
+      const key = t => keyOf(U[t.unit_id], t.num);
       const brief = t => ({ id: t.id, unitId: t.unit_id, key: key(t), title: t.title, assigneeId: t.assignee_id, dueDate: t.due_date,
         updatedAt: t.updated_at, step: t.step || '', type: t.request_type || '', kind: kindOfRow(t), done: done(t), blocked: blocked(t), app: A[t.app_id] || null, createdBy: t.created_by || '' });
       const kids = id => own.filter(t => t.parent_id === id && t.kind !== 'request');
@@ -2578,7 +2587,7 @@ export function createBackend(db, opts = {}) {
       });
 
       const problems = [];
-      for (const t of own.filter(x => !done(x))) {
+      for (const t of own.filter(x => !done(x) && x.num !== 0)) { // этап «в плане» — не проблема: его ещё нет на досках
         const b = brief(t);
         const review = U[t.unit_id].st.review.column;
         if (t.step === 'release' && !t.assignee_id) { if (!b.blocked) problems.push({ type: 'release', task: b }); continue; }
@@ -2597,7 +2606,7 @@ export function createBackend(db, opts = {}) {
       const instantDone = t => t.kind === 'stage' && !!t.done_at
         && (t.started_at === t.done_at || (!!t.created_at && Date.parse(t.done_at) - Date.parse(t.created_at) < 5 * 60e3));
       const team = ppl.filter(x => x.active && ids.has(x.id) && !['superadmin', 'moderator'].includes(x.access)).map(x => {
-        const mine = own.filter(t => t.assignee_id === x.id);
+        const mine = own.filter(t => t.assignee_id === x.id && t.num !== 0);
         const closed = mine.filter(t => done(t) && t.done_at >= from && t.kind !== 'request' && !splitIds.has(t.id) && !instantDone(t));
         const withDue = closed.filter(t => t.due_date);
         const onTime = withDue.filter(t => t.done_at.slice(0, 10) <= t.due_date).length;
@@ -2739,7 +2748,7 @@ export function createBackend(db, opts = {}) {
         // только то, что попадает в период: закрытые в нём (задачи, время в работе) или со сроком до его конца (просрочки)
         const [rowsT, partParents] = await Promise.all([
           all(() => {
-            const q = T('tasks').select('id,unit_id,assignee_id,department_id,done_at,started_at,created_at,due_date,kind,step').eq('archived', false);
+            const q = T('tasks').select('id,unit_id,assignee_id,department_id,done_at,started_at,created_at,due_date,kind,step').eq('archived', false).neq('num', 0);
             return (c.metric === 'overdue' ? q.neq('due_date', '').lt('due_date', buckets[n - 1].to) : q.gte('done_at', buckets[0].from)).order('id');
           }),
           all(() => T('tasks').select('parent_id').eq('step', 'part').eq('archived', false).order('id')),
@@ -2828,7 +2837,7 @@ export function createBackend(db, opts = {}) {
         const review = !!(st.review && st.review.column && st.review.column === t.status);
         const a = A[t.app_id];
         return {
-          id: t.id, unitId: t.unit_id, key: `${U[t.unit_id].key}-${t.num}`, title: t.title, step: t.step || '', assigneeId: t.assignee_id,
+          id: t.id, unitId: t.unit_id, key: keyOf(U[t.unit_id], t.num), title: t.title, step: t.step || '', assigneeId: t.assignee_id,
           reviewFrom: t.review_from || '', dueDate: t.due_date, overdue: !!t.due_date && t.due_date < today_, updatedAt: t.updated_at,
           state: review ? 'review' : kind === 'todo' ? 'todo' : 'progress',
           app: a ? { id: a.id, name: a.name, color: a.color, iconUrl: a.icon_url || '' } : null,
@@ -3178,7 +3187,7 @@ export function createBackend(db, opts = {}) {
       const done = t => kindOfRow(t) === 'done';
       const blocked = t => (json(t.depends_on, []) || []).some(id => byId[id] && !done(byId[id]));
       const col = t => columnOf(U[t.unit_id].st, t.status);
-      const brief = t => ({ id: t.id, unitId: t.unit_id, unit: { color: U[t.unit_id].color }, key: `${U[t.unit_id].key}-${t.num}`, title: t.title, dueDate: t.due_date, kind: kindOfRow(t),
+      const brief = t => ({ id: t.id, unitId: t.unit_id, unit: { color: U[t.unit_id].color }, key: keyOf(U[t.unit_id], t.num), title: t.title, dueDate: t.due_date, kind: kindOfRow(t),
         checklist: (json(t.checklist, []) || []).map(i => !!i.done),
         statusName: col(t).name, priority: (json(t.fields, {}) || {}).f_priority || (A[t.app_id] || {}).priority || '', app: A[t.app_id] || null, updatedAt: t.updated_at });
 
@@ -3583,7 +3592,7 @@ export function createBackend(db, opts = {}) {
         if (!hist.length && rel.submittedAt) hist = [{ n: 1, submittedAt: rel.submittedAt, result: rel.phase === 'live' ? 'live' : rel.phase === 'rejected' ? 'reject' : '', at: rel.liveAt || rel.rejectedAt || '', reason: rel.reason || '' }];
         for (const x of hist) {
           list.push({
-            taskId: t.id, unitId: t.unit_id, key: `${U[t.unit_id].key}-${t.num}`, app: A[t.app_id] || null, rmId: t.assignee_id,
+            taskId: t.id, unitId: t.unit_id, key: keyOf(U[t.unit_id], t.num), app: A[t.app_id] || null, rmId: t.assignee_id,
             version: [(rel.values || {}).version, (rel.values || {}).build].filter(Boolean).join(' · '),
             n: x.n || 1, submittedAt: x.submittedAt || '', result: x.result || 'pending', at: x.at || '', reason: x.reason || '', rejectNo: x.rejectNo || 0, shot: x.shot || '', requestId: x.requestId || '', shots: shots[t.id + '|reject:' + (x.rejectNo || 0)] || 0, selfClosed: !!x.self,
             reviewDays: x.at && x.submittedAt ? Math.max(0, (Date.parse(x.at) - Date.parse(x.submittedAt)) / 864e5) : null,
@@ -3626,7 +3635,7 @@ export function createBackend(db, opts = {}) {
         const rel = json(t.release, {}) || {};
         const cl = json(t.checklist, []) || [];
         out[t.app_id] = {
-          id: t.id, unitId: t.unit_id, key: U[t.unit_id] ? `${U[t.unit_id].key}-${t.num}` : '', assigneeId: t.assignee_id,
+          id: t.id, unitId: t.unit_id, key: U[t.unit_id] ? keyOf(U[t.unit_id], t.num) : '', assigneeId: t.assignee_id,
           phase: t.assignee_id ? rel.phase || '' : 'waiting', reason: rel.reason || '', rejectNo: rel.rejectNo || 0, pmId: rel.pmId || '',
           submittedAt: rel.submittedAt || '', rejectedAt: rel.rejectedAt || '', liveAt: rel.liveAt || '', fixedAt: rel.fixedAt || '',
           version: (rel.values || {}).version || '', missing: required.filter(f => !(rel.values || {})[f.id]).map(f => f.name),
@@ -3650,7 +3659,7 @@ export function createBackend(db, opts = {}) {
         all(() => T('tasks').select('id,unit_id,app_id,release').eq('step', 'release').eq('archived', false).neq('assignee_id', '').order('id')),
         all(() => T('apps').select('id,unit_id,status,archived').order('id')),
         appStatuses(),
-        me ? all(() => T('tasks').select('id,unit_id,status,depends_on,step').eq('assignee_id', me).eq('archived', false).order('id')) : [],
+        me ? all(() => T('tasks').select('id,unit_id,num,status,depends_on,step').eq('assignee_id', me).eq('archived', false).order('id')) : [],
       ]);
       const ST = Object.fromEntries(units.map(u => [u.id, unitSettings(u.settings)]));
       const kind = r => (ST[r.unit_id] ? kindOf(ST[r.unit_id], r.status) : 'todo');
@@ -3744,7 +3753,7 @@ export function createBackend(db, opts = {}) {
         return {
           // заявка (не начато) → в работе → готово; док прикрепили, не взяв в работу, — тоже «в работе»
           state: done ? 'done' : k === 'todo' && !L[t.id] ? 'todo' : 'progress',
-          id: t.id, unitId: t.unit_id, key: `${U[t.unit_id].key}-${t.num}`, title: t.title, assigneeId: t.assignee_id, dueDate: t.due_date,
+          id: t.id, unitId: t.unit_id, key: keyOf(U[t.unit_id], t.num), title: t.title, assigneeId: t.assignee_id, dueDate: t.due_date,
           requestId: t.parent_id || '', done, doneAt: t.done_at || '', createdAt: t.created_at, url: L[t.id] || '',
           // заявка разработчика: кто оставил и его комментарий (описание после первой строки «Заявка на аккаунт от …»)
           createdBy: t.created_by || '', comment: String(t.description || '').split('\n\n').slice(1).join('\n\n').trim(),
@@ -3780,7 +3789,7 @@ export function createBackend(db, opts = {}) {
         const rel = json(t.release, {}) || {};
         const cl = json(t.checklist, []) || [];
         return {
-          id: t.id, unitId: t.unit_id, key: `${U[t.unit_id].key}-${t.num}`, title: t.title, assigneeId: t.assignee_id, dueDate: t.due_date,
+          id: t.id, unitId: t.unit_id, key: keyOf(U[t.unit_id], t.num), title: t.title, assigneeId: t.assignee_id, dueDate: t.due_date,
           app: A[t.app_id] || null, phase: rel.phase || '', reason: rel.reason || '', pmId: rel.pmId || '', rejectRequestId: rel.rejectRequestId || '',
           submittedAt: rel.submittedAt || '', rejectedAt: rel.rejectedAt || '', updatedAt: t.updated_at,
           rejectNo: rel.rejectNo || 0, shot: rel.shot || '', fixedAt: rel.fixedAt || '', attempts: (rel.history || []).length, version: (rel.values || {}).version || '',
@@ -3954,7 +3963,7 @@ export function createBackend(db, opts = {}) {
         return {
           id: top.id, kind: top.kind, kinds: [...new Set(list.map(r => r.kind))].sort((a, b) => rank(a) - rank(b)), count: list.length,
           actorId: top.actor_id, at: list.map(r => r.at).sort().pop(), ref: top.ref || '', taskId: t.id, title: t.title, dueDate: t.due_date,
-          key: `${u.key}-${t.num}`, unit: { id: u.id, name: u.name, color: u.color }, app: A[t.app_id] || null, read: !fresh.length,
+          key: keyOf(u, t.num), unit: { id: u.id, name: u.name, color: u.color }, app: A[t.app_id] || null, read: !fresh.length,
         };
       }).concat(fbItem ? [fbItem] : []).sort((a, b) => String(b.at).localeCompare(String(a.at)));
     },
