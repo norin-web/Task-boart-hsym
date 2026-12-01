@@ -3658,3 +3658,28 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .cy-board .cy-col.empty { flex: 0 0 180px; min-width: 180px; }
 .board .col-head .icon-btn { width: 22px; height: 22px; border-radius: 4px; padding: 0; }
 .board .col-head .col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* 2026-12-01 Доска — по обновлённому макету Paper «B01 · Доска юнита»: колонки 280, карточка без рамки, полоса приоритета во всю высоту,
+   приоритет и исполнитель внизу справа, блок «Запросы (N/M)»; пины и переключатель видов — пилюли */
+.view-switch, .view-switch .vs-item, .fchip { border-radius: 999px; }
+.board .col { flex: 0 0 280px; min-width: 280px; padding: 10px 8px 8px; gap: 8px; }
+.board .col-list { padding: 0; gap: 8px; }
+.board .card { box-shadow: none; }
+.board .card.prio::before { top: 0; bottom: 0; border-radius: 0; }
+.card-head.nokey { height: 0; }
+.card-head.nokey .card-more { position: absolute; top: 6px; right: 6px; }
+.board .card .due { height: 22px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
+.card-foot .prio-mark, .card-foot > svg { flex: none; }
+.card-reqs { display: flex; flex-direction: column; gap: 4px; }
+.card-reqs-head { display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--muted); cursor: pointer; text-align: left; }
+.card-reqs-head .i:last-child { transition: transform .15s; }
+.card-reqs.folded .card-reqs-head .i:last-child { transform: rotate(-90deg); }
+.card-reqs.folded .card-reqs-list { display: none; }
+.card-reqs-list { display: flex; flex-direction: column; }
+.card-req { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--text-2, var(--text)); }
+.card-req + .card-req { border-top: 1px solid rgba(0, 0, 0, .1); }
+.card-req .i { color: var(--text); flex: none; }
+.card-req.done { color: var(--muted); }
+.card-req .avatar.sm { width: 24px; height: 24px; }
+/* шапка доски юнита как в макете B01: поиск → колокольчик → «Добавить» → настройки */
+.tb-right > .head-search { order: -1; }

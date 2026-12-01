@@ -845,7 +845,8 @@ export function createBackend(db, opts = {}) {
    * Функция базы (этапы «Аккаунт» и задачи «Backend» разработчику не видны); её ещё нет в базе — меток просто нет.
    */
   async function stageFlags(rows) {
-    const ids = rows.filter(t => t.kind === 'stage' && ['ios', 'integr'].includes(t.step) && !t.archived).map(t => t.id);
+    // этапы разработки и запросы (у запроса — «Запросы»: аккаунт, тексты, бэкенды его этапов; макет B01)
+    const ids = rows.filter(t => ((t.kind === 'stage' && ['ios', 'integr'].includes(t.step)) || t.kind === 'request') && !t.archived).map(t => t.id);
     if (!ids.length) return {};
     const out = {};
     for (let i = 0; i < ids.length; i += 150) {

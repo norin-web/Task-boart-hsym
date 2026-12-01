@@ -3808,8 +3808,9 @@ begin
   if coalesce(array_length(p_tasks, 1), 0) = 0 then return; end if;
   return query
   with st as (
-    select t.id, t.parent_id, t.backend_need from tasks t
-     where t.id = any(p_tasks) and t.kind = 'stage' and t.step in ('ios', 'integr')
+    -- этапы разработки и (макет B01, 2026-12-01) сами запросы: у запроса — его заявка на аккаунт, тексты и бэкенды всех этапов
+    select t.id, t.kind, t.parent_id, t.backend_need, case when t.kind = 'request' then t.id else t.parent_id end req from tasks t
+     where t.id = any(p_tasks) and ((t.kind = 'stage' and t.step in ('ios', 'integr')) or t.kind = 'request')
        and (v_sys or ((not t.is_test or v_dev)
          and (t.app_id = '' or v_acc <> 'moderator' or t.app_id = any(v_apps))
          and (v_su
@@ -3824,22 +3825,27 @@ begin
     'account', case when coalesce(r.request_type, '') <> 'new_app' then ''
       when acc.n = 0 then 'none' when acc.done > 0 then 'done' else 'pending' end,
     'texts', case when tx.n = 0 then '' when tx.open > 0 then 'none' else 'done' end,
-    'backend', case when be.n = 0 then case when st.backend_need = 'no' then 'off' else '' end
+    'backend', case when be.n = 0 then case when st.kind = 'stage' and st.backend_need = 'no' then 'off' else '' end
       when be.open > 0 then 'open' else 'done' end,
-    -- с какого момента висит (метки «· N д» на карточке, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания,
-    -- тексты — с начала этапа «Тексты»
-    'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''))
+    -- с какого момента висит (метки «· N д», 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа
+    'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''),
+    -- кто делает (строки «Запросы» на карточке)
+    'accountWho', coalesce(acc.who, ''), 'textsWho', coalesce(tx.who, ''), 'backendWho', coalesce(be.who, ''))
     from st
-    left join tasks r on r.id = st.parent_id
+    left join tasks r on r.id = st.req
     cross join lateral (select count(*) n, count(*) filter (where task_done(a.id)) done,
-                               min(a.created_at) filter (where not task_done(a.id)) at from tasks a
-                         where a.parent_id = st.parent_id and a.kind = 'stage' and a.step = 'account' and not a.archived) acc
+                               min(a.created_at) filter (where not task_done(a.id)) at,
+                               (array_agg(a.assignee_id order by a.created_at desc))[1] who from tasks a
+                         where a.parent_id = st.req and a.kind = 'stage' and a.step = 'account' and not a.archived) acc
     cross join lateral (select count(*) n, count(*) filter (where not task_done(x.id)) open,
-                               min(nullif(x.started_at, '')) filter (where not task_done(x.id)) at from tasks x
-                         where x.parent_id = st.parent_id and x.kind = 'stage' and x.step = 'meta' and not x.archived) tx
+                               min(nullif(x.started_at, '')) filter (where not task_done(x.id)) at,
+                               (array_agg(x.assignee_id order by x.created_at desc))[1] who from tasks x
+                         where x.parent_id = st.req and x.kind = 'stage' and x.step = 'meta' and not x.archived) tx
     cross join lateral (select count(*) n, count(*) filter (where not task_done(b.id)) open,
-                               min(b.created_at) filter (where not task_done(b.id)) at from tasks b
-                         where b.parent_id = st.id and b.step = 'backend' and not b.archived) be;
+                               min(b.created_at) filter (where not task_done(b.id)) at,
+                               (array_agg(b.assignee_id order by b.created_at desc))[1] who from tasks b
+                         where b.step = 'backend' and not b.archived
+                           and (b.parent_id = st.id or (st.kind = 'request' and b.parent_id in (select s2.id from tasks s2 where s2.parent_id = st.id)))) be;
 end $$;
 revoke execute on function dev_stage_flags(text[]) from public, anon;
 grant execute on function dev_stage_flags(text[]) to authenticated;

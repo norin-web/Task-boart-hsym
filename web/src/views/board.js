@@ -65,7 +65,7 @@ export function renderBoardView() {
             { label: 'Новое приложение', icon: 'app', action: () => import('./apps.js').then(m => m.openCreateApp(() => reloadBoard().catch(() => {}), S.board.unit.id)) },
           ]);
         },
-      }, h('span', { class: 'btn-label' }, 'Задача'), isSuper() && icon('chevron', 14)),
+      }, icon('plus', 16), h('span', { class: 'btn-label' }, 'Добавить')),
     ], team),
     // вид (доска / список), у ASO — «Мета / Тексты», и фильтры — одной строкой
     filterBar([!team && viewSwitch(mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board'), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
@@ -634,7 +634,9 @@ const CARD_PARTS = [
   ['pos', 'Позиция (UX/UI Designer…)'], ['fields', 'Поля карточки (теги)'], ['links', 'Иконки ссылок'],
   ['checklist', 'Чеклист и подзадачи'], ['comments', 'Комментарии'], ['due', 'Срок'], ['assignee', 'Исполнитель'],
 ];
-export const cardShow = () => ({ ...Object.fromEntries(CARD_PARTS.map(([k]) => [k, true])), ...(((me() || {}).prefs || {}).cardShow || {}) });
+// по умолчанию — как в макете B01: иконки ссылок выключены (включаются в «⋯ → Что показывать»)
+const CARD_OFF = new Set(['links']);
+export const cardShow = () => ({ ...Object.fromEntries(CARD_PARTS.map(([k]) => [k, !CARD_OFF.has(k)])), ...(((me() || {}).prefs || {}).cardShow || {}) });
 function setCardShow(patch, redraw = renderTasks) {
   const p = me();
   const next = { ...cardShow(), ...patch };
@@ -678,6 +680,29 @@ const BACKEND_CHIP = { '': ['Бэкенд не запрошен', 'no'], open: [
 const agoDays = iso => { const t = Date.parse(iso || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' д' : ''; };
 // со счётчиком дней — короткое имя (цвет и так говорит «запрошен»), полное — в подсказке
 const SHORT = { 'Аккаунт запрошен': 'Аккаунт', 'Бэкенд запрошен': 'Бэкенд' };
+/**
+ * «Запросы (N/M)» на карточке (макет B01): тексты, аккаунт, бэкенд — сколько висит и кто делает; сворачивается (запоминается на вкладку).
+ * Строка — только у запрошенного: тексты, если есть этап текстов; аккаунт — по заявке; бэкенд — по запросу.
+ */
+const REQ_FOLD = new Set();
+function requestsBlock(t) {
+  const f = t.flags;
+  const rows = [
+    f.texts && { ic: 'edit', name: 'Тексты', done: f.texts === 'done', at: f.textsAt, who: f.textsWho },
+    (f.account === 'pending' || f.account === 'done') && { ic: 'lock', name: 'Аккаунт', done: f.account === 'done', at: f.accountAt, who: f.accountWho },
+    (f.backend === 'open' || f.backend === 'done') && { ic: 'code', name: 'Бэкенд', done: f.backend === 'done', at: f.backendAt, who: f.backendWho },
+  ].filter(Boolean);
+  if (!rows.length) return null;
+  const doneN = rows.filter(r => r.done).length;
+  const box = h('div', { class: 'card-reqs' + (REQ_FOLD.has(t.id) ? ' folded' : '') });
+  const head = h('button', { class: 'card-reqs-head', onclick: e => { e.stopPropagation(); REQ_FOLD.has(t.id) ? REQ_FOLD.delete(t.id) : REQ_FOLD.add(t.id); box.classList.toggle('folded'); } },
+    icon('checklist', 16), h('span', null, `Запросы (${doneN}/${rows.length})`), h('span', { class: 'spacer' }), icon('chevron', 14));
+  const list = h('div', { class: 'card-reqs-list' }, rows.map(r => h('div', { class: 'card-req' + (r.done ? ' done' : '') },
+    icon(r.ic, 13), h('span', null, r.name + ' · ' + (r.done ? 'готово' : agoDays(r.at) || 'не начаты')), h('span', { class: 'spacer' }),
+    r.who ? avatar(personById(r.who), 'sm') : h('span'))));
+  fill(box, head, list);
+  return box;
+}
 function techChips(f) {
   const chip = (def, ic, at) => {
     if (!def) return null;
@@ -728,7 +753,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
   // у запроса — на каком он этапе сейчас: открытые этапы, которые уже не ждут предыдущих (вне юнита — готовый список с сервера)
   const nowSteps = t.kind !== 'request' || done ? [] : t.now ? t.now : env.kids(t.id).filter(x => !env.done(x)
     && !(x.dependsOn || []).map(env.byId).some(d => d && !env.done(d))).map(x => stageName(x.title));
-  const nowText = nowSteps.length ? 'Сейчас: ' + nowSteps.slice(0, 2).join(', ') + (nowSteps.length > 2 ? ` +${nowSteps.length - 2}` : '') : '';
+  const nowText = nowSteps.length ? 'В работе: ' + nowSteps.slice(0, 2).join(', ') + (nowSteps.length > 2 ? ` +${nowSteps.length - 2}` : '') : '';
 
   return h('article', {
     class: 'card' + (t.archived ? ' archived' : '') + (done ? ' done' : '') + (t._temp ? ' temp' : '') + (canEditTask(t) ? '' : ' locked')
@@ -740,7 +765,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
     oncontextmenu: e => { if (t._temp || !env.actions) return; e.preventDefault(); env.actions({ x: e.clientX, y: e.clientY }, t); },
   },
   // макет «B01 · Доска юнита» (2026-12-01): сверху ключ и приоритет, ниже название; слева полоса цвета приоритета
-  h('div', { class: 'card-head' },
+  h('div', { class: 'card-head' + (show.key && !t._temp ? '' : ' nokey') },
     show.key && !t._temp ? h('span', { class: 'card-key', title: 'Ключ задачи' }, env.key(t)) : h('span'),
     h('span', { class: 'spacer' }),
     missing.length > 0 && h('span', { class: 'warn-ic', title: 'Для следующей колонки заполните: ' + missing.map(f => f.name).join(', ') }, icon('alert', 13)),
@@ -748,35 +773,36 @@ export function taskCard(t, inLane, env = boardEnv()) {
     !t._temp && h('button', {
       class: 'icon-btn sm card-more', title: 'Что показывать на карточках · действия — правый клик',
       onclick: e => { e.stopPropagation(); cardViewMenu(e.currentTarget, t, env); },
-    }, icon('more')),
-    prioEl),
+    }, icon('more'))),
   h('div', { class: 'card-top' }, h('div', { class: 'card-title', title: t.title }, cardTitle(t.title))),
   // тема запроса — уже в названии «App - [Update #3: тема] - Design», второй строкой не повторяем
   // этап разработки: технические метки — аккаунт в сторе (у New App) и бэкенд
-  !done && t.flags && techChips(t.flags),
   // доработка по багам QA: на карточке видно, что это возврат с баг-репортом, а не новая задача
   (() => { const b = (t.bugs || []).filter(x => !x.closedAt && !x.fixedAt).pop(); return b && !done && h('div', { class: 'card-bug' }, icon('alert', 12), `Баг-репорт №${b.n}`); })(),
   reqAppLine,
   // вторая строка, как в макете: «откуда · состояние» — запрос CEO у этапа, «Запрос · 0 из 7» у самого запроса
   show.sub && ((t.parent && !(t.title || '').startsWith(t.parent.title)) || TASK_KINDS[t.kind] || waits.length > 0) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
     // родитель — если его ещё не видно в названии (этап «App - [Update #3] - Design» уже начинается с запроса)
-    [t.parent && !(t.title || '').startsWith(t.parent.title) && t.parent.title, !t.parent && TASK_KINDS[t.kind] && TASK_KINDS[t.kind].short + (t.tree ? ` · ${t.tree.done} из ${t.tree.total}` : ''),
+    // у запроса — только «В работе: …» (макет B01); без текущих этапов — «Запрос · N из M»
+    [t.parent && !(t.title || '').startsWith(t.parent.title) && t.parent.title, !t.parent && TASK_KINDS[t.kind] && !nowText && TASK_KINDS[t.kind].short + (t.tree ? ` · ${t.tree.done} из ${t.tree.total}` : ''),
       nowText && h('span', { class: 'card-now', title: 'Этапы в работе: ' + nowSteps.join(', ') }, nowText),
       waits.length > 0 && h('span', { title: 'Этап ждёт: ' + waits.join(', ') }, 'ждёт')].filter(Boolean)
       .flatMap((x, i) => (i ? [' · ', x] : [x]))),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
   h('div', { class: 'card-foot' },
+    due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),
     chips,
     show.checklist && cl.length > 0 && h('span', { class: 'meta-ic' + (clDone === cl.length ? ' done' : ''), title: 'Чеклист' }, clDone + '/' + cl.length),
     show.checklist && t.tree && !TASK_KINDS[t.kind] && h('span', { class: 'meta-ic tree-ic' + (t.tree.done === t.tree.total ? ' done' : t.tree.overdue ? ' late' : ''),
       title: `Подзадачи ниже: готово ${t.tree.done} из ${t.tree.total}` + (t.tree.overdue ? `, просрочено ${t.tree.overdue}` : '') }, icon('tree', 13), t.tree.done + '/' + t.tree.total),
     show.comments && t.commentCount > 0 && h('span', { class: 'meta-ic', title: 'Комментарии' }, icon('message', 13), t.commentCount),
-    due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),
     ...(show.links ? visibleLinkFields() : []).filter(f => t.links && t.links[f.id]).map(f => h('a', {
       class: 'meta-ic card-link', href: safeUrl(t.links[f.id]), target: '_blank', rel: 'noopener noreferrer', title: f.name,
       onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation(),
     }, icon(f.kind === 'link' ? 'link' : f.kind, 13))),
-    h('span', { class: 'spacer' }), person && avatar(person, 'sm')),
+    h('span', { class: 'spacer' }), prioEl, person && avatar(person, 'sm')),
+  // «Запросы (N/M)» — под основной строкой (макет B01)
+  !done && t.flags && requestsBlock(t),
   env.extra && env.extra(t));
 }
 
