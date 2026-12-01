@@ -1765,3 +1765,19 @@ button.prefs-row { width: 100%; border: 0; border-radius: 0; background: none; c
 .sel-menu.with-search > * { flex-shrink: 0; }
 .sel-menu .sel-search { position: sticky; top: 0; z-index: 1; width: 100%; height: 36px; margin: 0 0 4px; border-radius: 10px; background: var(--surface); box-shadow: 0 -8px 0 var(--surface); }
 .sel-menu .sel-empty { padding: 8px 10px; }
+
+/* «Цикл задач» на обзоре юнита MVP: все колонки доски по порядку — число, просрочено, кто в колонке */
+.cycle-block { margin-bottom: 24px; }
+.cycle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.cycle-tile { text-decoration: none; color: inherit; min-height: 96px; transition: box-shadow .15s; }
+.cycle-tile:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.cycle-tile .cs-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cycle-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cycle-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cycle-tile.empty .cs-n { color: var(--muted); }
+.cycle-tile.done .cs-n { color: var(--muted); }
+.cycle-sub { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cycle-late { font-size: 12px; font-weight: 600; color: var(--danger); white-space: nowrap; }
+.cycle-who { display: flex; }
+.cycle-who .avatar { box-shadow: 0 0 0 2px var(--surface); }
+.cycle-who .avatar + .avatar { margin-left: -6px; }

@@ -1411,17 +1411,19 @@ test('вкладки юнита без доски: getBoard lite — без за
     assert.deepEqual(lite.tasks, []);
     assert.deepEqual(lite.members, full.members);
     const kind = id => (full.unit.settings.columns.find(c => c.id === id) || {}).kind;
-    const byStatus = {}, byAssignee = {};
+    const byStatus = {}, byAssignee = {}, byStatusInfo = {};
     let open = 0, late = 0;
     for (const t of full.tasks) {
       byStatus[t.status] = (byStatus[t.status] || 0) + 1;
+      const si = byStatusInfo[t.status] || (byStatusInfo[t.status] = { late: 0, people: {} });
+      if (t.assigneeId) si.people[t.assigneeId] = (si.people[t.assigneeId] || 0) + 1;
       if (kind(t.status) === 'done') continue;
       open++;
       const l = !!t.dueDate && t.dueDate < day;
-      if (l) late++;
+      if (l) { late++; si.late++; }
       if (t.assigneeId) { const a = byAssignee[t.assigneeId] || (byAssignee[t.assigneeId] = { open: 0, late: 0 }); a.open++; if (l) a.late++; }
     }
-    assert.deepEqual(lite.summary, { byStatus, byAssignee, open, late }, who.name);
+    assert.deepEqual(lite.summary, { byStatus, byAssignee, byStatusInfo, open, late }, who.name);
   }
 });
 

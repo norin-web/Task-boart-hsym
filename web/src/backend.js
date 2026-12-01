@@ -1299,14 +1299,17 @@ export function createBackend(db, opts = {}) {
       ]);
       const tasks = manages ? rows.filter(t => t.num !== 0) : await hideWaiting(rows); // этапы «в плане» не видны и CEO/PM
       const st = unitSettings(unit.settings);
-      const byStatus = {}, byAssignee = {};
+      const byStatus = {}, byAssignee = {}, byStatusInfo = {};
       let open = 0, late = 0;
       for (const t of tasks) {
         byStatus[t.status] = (byStatus[t.status] || 0) + 1;
+        // по колонке: просрочено и кто в ней (для «Цикла задач» на обзоре) — у готовых просрочки нет
+        const si = byStatusInfo[t.status] || (byStatusInfo[t.status] = { late: 0, people: {} });
+        if (t.assignee_id) si.people[t.assignee_id] = (si.people[t.assignee_id] || 0) + 1;
         if (kindOf(st, t.status) === 'done') continue;
         open++;
         const isLate = !!t.due_date && t.due_date < day;
-        if (isLate) late++;
+        if (isLate) { late++; si.late++; }
         if (t.assignee_id) {
           const a = byAssignee[t.assignee_id] || (byAssignee[t.assignee_id] = { open: 0, late: 0 });
           a.open++;
@@ -1316,7 +1319,7 @@ export function createBackend(db, opts = {}) {
       return {
         unit: unitOut(unit), fields, tasks: [], units: units.map(u => ({ ...u, archived: !!u.archived })),
         people: ppl, departments: depts, members, withArchived: false, lite: true, doneTotal: null, doneLimit: null,
-        summary: { byStatus, byAssignee, open, late },
+        summary: { byStatus, byAssignee, byStatusInfo, open, late },
       };
     },
 
