@@ -1766,20 +1766,28 @@ button.prefs-row { width: 100%; border: 0; border-radius: 0; background: none; c
 .sel-menu .sel-search { position: sticky; top: 0; z-index: 1; width: 100%; height: 36px; margin: 0 0 4px; border-radius: 10px; background: var(--surface); box-shadow: 0 -8px 0 var(--surface); }
 .sel-menu .sel-empty { padding: 8px 10px; }
 
-/* Обзор MVP — доска по циклу (cycle.js): колонки этапов, карточки приложений; спокойно, без подсветки при наведении */
-.cy-board { padding-left: 0; padding-right: 0; }
-.cy-col { flex: 0 0 248px; min-width: 248px; }
-.cy-col.empty .col-name { color: var(--muted); }
-.cy-card { font: inherit; color: inherit; text-align: left; width: 100%; gap: 6px; }
+/* Обзор MVP — доска по циклу (cycle.js): колонки этапов на всю высоту, каждая прокручивается сама; карточки — как в обычной доске */
+.cy-board { flex: 1; min-height: 0; align-items: stretch; padding: 4px 0 16px; gap: 10px; }
+.cy-col { flex: 0 0 280px; min-width: 280px; max-height: 100%; min-height: 0; padding: 6px 6px 8px; gap: 6px; display: flex; flex-direction: column; }
+.cy-col.empty { flex: 0 0 180px; min-width: 180px; }
+.cy-col .col-head { padding: 4px 6px; height: 28px; flex-shrink: 0; }
+.cy-col .col-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 0 2px 2px; scrollbar-width: thin; }
+.cy-card { font: inherit; color: inherit; text-align: left; width: 100%; padding: 10px 12px; gap: 8px; cursor: pointer; flex-shrink: 0; }
 .cy-idea { cursor: default; }
-.cy-app { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.cy-title { font-size: 13px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cy-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cy-title { font-size: 14px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cy-idea .cy-title { white-space: normal; }
-.cy-meta { font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cy-foot { display: flex; align-items: center; justify-content: space-between; }
+.cy-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.cy-tag { font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border); color: var(--text-2, var(--text)); white-space: nowrap; }
+.cy-tag.new { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent-text, var(--text)); }
+.cy-tag.upd { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn-fill, #EC9900) 60%, transparent); color: var(--warn, var(--text)); }
+.cy-row { display: flex; align-items: center; gap: 8px; }
+.cy-key { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .cy-due { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .cy-due.late { color: var(--danger); font-weight: 600; }
-.cy-more { width: 100%; }
+.cy-sub { display: flex; align-items: center; gap: 6px; margin: 0 -12px -10px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.cy-sub-n { font-variant-numeric: tabular-nums; padding: 0 5px; border-radius: 4px; background: var(--surface-3); color: var(--text); font-weight: 500; }
+.cy-sub-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin-left: 4px; }
+.cy-sub-bar > span { display: block; height: 100%; background: var(--accent); }
+.cy-more { width: 100%; flex-shrink: 0; }
 .cy-loading { flex: 1; }
-.cy-col.empty { flex: 0 0 160px; min-width: 160px; }
-.cy-col .col-list { overflow-y: auto; }

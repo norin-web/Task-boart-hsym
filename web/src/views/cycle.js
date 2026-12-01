@@ -4,15 +4,15 @@
  * Число — в шапке колонки. Клик по карточке — карточка запроса / приложения поверх страницы, со страницы ничего не уводит.
  */
 import { S, personById, todayStr, appStatusById } from '../state.js';
-import { h, fill, avatar, emptyBlock, skeleton } from '../ui.js';
+import { h, fill, avatar, emptyBlock, skeleton, icon } from '../ui.js';
 import { DEPT_EN } from '../naming.js';
 import { peekTask } from './task.js';
-import { openAppCard, appIcon } from './apps.js';
+import { openAppCard, appIcon, prioTag } from './apps.js';
 
 // этапы флоу по порядку (параллельные — в порядке, в котором их видно в запросе)
 const STEPS = ['design', 'art', 'ios', 'qa', 'integr', 'meta', 'store', 'retext', 'l10n', 'account', 'release'];
 const STEP_NAME = k => DEPT_EN[k] || k;
-const PAGE = 12; // карточек в колонке сразу; остальные — «Показать все · N»
+const PAGE = 50; // колонка прокручивается сама; больше 50 — «Показать все · N»
 
 /** Где приложение сейчас: колонка и детали карточки. Одна карточка на каждый открытый запрос; без запросов — по статусу приложения. */
 function placeApps(apps) {
@@ -31,7 +31,7 @@ function placeApps(apps) {
     }
     if (!open.length) {
       const live = (appStatusById(a.status) || {}).kind === 'live';
-      out.push({ col: live ? 'store' : 'idle', app: a });
+      out.push({ col: live ? 'live' : 'idle', app: a }); // 'live', не 'store': store — ключ этапа «Metadata»
     }
   }
   return out;
@@ -46,32 +46,44 @@ export function renderCycleBoard(box, data) {
     { id: 'todo', name: 'To do' },
     ...STEPS.map(k => ({ id: k, name: STEP_NAME(k) })),
     { id: 'apple', name: 'Ревью Apple' },
-    { id: 'store', name: 'В сторе' },
+    { id: 'live', name: 'В сторе' },
     { id: 'idle', name: 'Без работы', hideEmpty: true },
   ].map(c => ({ ...c, items: c.items || placed.filter(x => x.col === c.id) }))
     .filter(c => !(c.hideEmpty && !c.items.length));
   const today = todayStr();
   const open = new Set();
 
+  // карточка как в обычной доске: название, метки, ключ · срок · исполнитель, снизу — этапы запроса «готово / всего»
   const card = x => {
     if (x.idea) {
       return h('div', { class: 'card cy-card cy-idea', title: x.idea.description || x.idea.title },
         h('div', { class: 'cy-title' }, x.idea.title),
-        h('div', { class: 'cy-meta muted' }, x.idea.kind === 'update' ? 'Идея апдейта' : 'Идея нового приложения'));
+        h('div', { class: 'cy-tags' }, h('span', { class: 'cy-tag' }, x.idea.kind === 'update' ? 'Идея апдейта' : 'Идея')));
     }
     const { app, request, stage } = x;
     const who = stage ? personById(stage.assigneeId) : request ? personById(request.assigneeId) : null;
     const due = stage ? stage.dueDate : request ? request.dueDate : '';
     const late = !!due && due < today;
-    return h('button', {
-      class: 'card cy-card',
+    const stages = request ? (request.stages || []).filter(s => STEPS.includes(s.step)) : [];
+    const doneN = stages.filter(s => s.done).length;
+    const typeShort = request ? (request.type === 'new_app' ? 'New App' : (x.type.match(/^Update #\d+/) || [x.type])[0]) : '';
+    return h('div', {
+      class: 'card cy-card', role: 'button', tabindex: '0',
       onclick: () => (request ? peekTask(request.unitId, stage ? stage.id : request.id) : openAppCard(app, () => S.cycleReload && S.cycleReload())),
+      onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click(); },
     },
-    h('div', { class: 'cy-app' }, appIcon(app, 'xs'), h('span', { class: 'cy-title' }, app.name)),
-    request && h('div', { class: 'cy-meta muted', title: x.type + (x.also.length ? ' · параллельно: ' + x.also.join(', ') : '') }, x.type, x.also.length > 0 && h('span', { class: 'cy-also' }, ' · ещё ' + x.also.join(', '))),
-    (who || due) && h('div', { class: 'cy-foot' },
-      due ? h('span', { class: 'cy-due' + (late ? ' late' : '') }, due.split('-').reverse().slice(0, 2).join('.')) : h('span'),
-      who && avatar(who, 'sm')));
+    h('div', { class: 'cy-head' }, appIcon(app, 'xs'), h('span', { class: 'cy-title', title: app.name + (x.type ? ' · ' + x.type : '') }, app.name)),
+    request && h('div', { class: 'cy-tags' },
+      h('span', { class: 'cy-tag' + (request.type === 'new_app' ? ' new' : ' upd'), title: x.type }, typeShort),
+      x.also.map(n => h('span', { class: 'cy-tag', title: 'Параллельно идёт этот этап' }, n))),
+    h('div', { class: 'cy-row' },
+      request ? h('span', { class: 'cy-key' }, icon('checklist', 14), request.key || '') : h('span', { class: 'cy-key muted' }, (appStatusById(app.status) || {}).name || ''),
+      h('span', { class: 'spacer' }),
+      request && request.priority && prioTag(request.priority),
+      due && h('span', { class: 'cy-due' + (late ? ' late' : ''), title: late ? 'Просрочено' : 'Срок' }, due.split('-').reverse().slice(0, 2).join('.')),
+      who ? avatar(who, 'sm') : h('span', { class: 'avatar empty sm' })),
+    stages.length > 0 && h('div', { class: 'cy-sub' }, icon('tree', 14), h('span', null, 'Этапы'), h('span', { class: 'cy-sub-n' }, `${doneN}/${stages.length}`),
+      h('span', { class: 'cy-sub-bar' }, h('span', { style: { width: Math.round(doneN / stages.length * 100) + '%' } }))));
   };
 
   const column = c => {

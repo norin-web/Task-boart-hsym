@@ -1528,7 +1528,7 @@ export function createBackend(db, opts = {}) {
       // этап, который ждёт незакрытых предыдущих, — «в плане»: без номера, ни на одной доске; номер даст база, когда он откроется
       const deps0 = (Array.isArray(p.dependsOn) ? p.dependsOn : []).map(x => str(x, 40)).filter(Boolean).slice(0, 20);
       const planned = p.kind === 'stage' && deps0.length > 0 && !!(await rpc('open_deps', { p_deps: deps0 }));
-      if (planned && !(await rpc('can_manage', { p_unit: unit.id }))) fail('Создавать задачи могут CEO и PM юнита', 'FORBIDDEN');
+      // права на этап «в плане» проверяет сама база (правило tasks_insert: CEO и PM юнита); номер не берём — он даётся при открытии
       const task = {
         id: uid('t'), unit_id: unit.id, num: planned ? 0 : (await rpc('next_task_num', { p_unit: unit.id })) ?? fail('Создавать задачи могут CEO и PM юнита', 'FORBIDDEN'),
         title: req(str(p.title, 500), 'Название задачи'), topic: str(p.topic, 500), description: str(p.description, 20000), status,
