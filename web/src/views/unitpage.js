@@ -48,27 +48,55 @@ function unitStats() {
 const fullCycle = u => String(u.key || '').toUpperCase() === 'MVP';
 
 /**
- * «Цикл задач» (обзор MVP): все колонки доски юнита по порядку — сколько задач в каждой, сколько просрочено, кто там.
- * Клик — доска юнита.
+ * «Цикл задач» (обзор MVP): все колонки доски юнита по порядку — полоса долей, номер шага, сколько задач, просрочено, кто там.
+ * Клик по плитке — список задач колонки здесь же (со страницы не уводит), из списка — карточка задачи.
  */
 function cycleBlock(u, open) {
   const { byStatus, byStatusInfo = {} } = unitStats();
   const cols = columns();
-  const tile = c => {
+  const total = cols.reduce((n, c) => n + (byStatus[c.id] || 0), 0);
+  const tile = (c, i) => {
     const n = byStatus[c.id] || 0;
     const info = byStatusInfo[c.id] || { late: 0, people: {} };
-    const who = Object.entries(info.people).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => personById(id)).filter(Boolean);
-    return link({ unit: u.id, mode: 'board' }, { class: 'cs cycle-tile' + (n ? '' : ' empty') + (c.kind === 'done' ? ' done' : ''), title: c.name + ' — открыть доску' },
-      h('div', { class: 'cs-label' }, h('span', { class: 'cycle-dot', style: { background: colColor(c) } }), h('span', { class: 'cycle-name' }, c.name)),
+    const done = c.kind === 'done';
+    // у «Готово» людей не показываем — там все, кто когда-либо закрывал задачи
+    const who = done ? [] : Object.entries(info.people).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => personById(id)).filter(Boolean);
+    return h('button', { class: 'cs cycle-tile' + (n ? '' : ' empty'), disabled: !n, title: n ? c.name + ' — показать задачи' : c.name,
+      onclick: () => openColumnList(u, c) },
+      h('div', { class: 'cs-label' }, h('span', { class: 'cycle-step' }, i + 1), h('span', { class: 'cycle-dot', style: { background: colColor(c) } }), h('span', { class: 'cycle-name' }, c.name)),
       h('div', { class: 'cs-n' }, n),
-      h('div', { class: 'cs-sub cycle-sub' },
-        info.late > 0 && h('span', { class: 'cycle-late' }, 'просрочено ' + info.late),
-        who.length > 0 && h('span', { class: 'cycle-who' }, who.map(p => avatar(p, 'sm')))));
+      h('div', { class: 'cs-sub cycle-sub' }, who.length > 0 && h('span', { class: 'cycle-who' }, who.map(p => avatar(p, 'sm')))),
+      // место под «просрочено» есть у каждой плитки — с просрочкой и без высота одна
+      h('div', { class: 'cycle-late' }, info.late > 0 ? 'просрочено ' + info.late : ''));
   };
   return h('section', { class: 'cycle-block' },
-    h('div', { class: 'section-head' }, h('h2', null, 'Цикл задач', h('span', { class: 'muted sec-n' }, `${open} открыто`)),
-      link({ unit: u.id, mode: 'board' }, { class: 'btn ghost sm' }, 'Доска')),
-    cols.length ? h('div', { class: 'cycle-grid' }, cols.map(tile)) : emptyBlock('Колонок нет', { ic: 'list' }));
+    h('div', { class: 'section-head' }, h('h2', null, 'Цикл задач', h('span', { class: 'muted sec-n' }, `${open} открыто`))),
+    cols.length
+      ? [total > 0 && h('div', { class: 'col-sum-bar cycle-bar', 'aria-hidden': 'true' }, cols.filter(c => byStatus[c.id]).map(c => h('span', { style: { flex: byStatus[c.id], background: colColor(c) } }))),
+        h('div', { class: 'cycle-grid' }, cols.map(tile))]
+      : emptyBlock('Колонок нет', { ic: 'list' }));
+}
+
+/** Задачи одной колонки доски юнита — окном поверх обзора; клик — карточка задачи. */
+async function openColumnList(u, c) {
+  const body = h('div', { class: 'rm-list' }, skeleton());
+  const close = modal({ title: c.name, cls: 'dlg rm-list-dlg', body });
+  let rows;
+  try {
+    const d = await call('getBoard', { unitId: u.id, today: todayStr() });
+    rows = d.tasks.filter(t => t.status === c.id && !t.archived && t.num !== 0);
+  } catch (e) { close(); return showErr(e); }
+  const today = todayStr();
+  const key = t => (t.num ? u.key + '-' + t.num : '');
+  rows.sort((a, b) => String(a.dueDate || '9').localeCompare(String(b.dueDate || '9')) || b.num - a.num);
+  fill(body, rows.length ? rows.map(t => {
+    const late = c.kind !== 'done' && t.dueDate && t.dueDate < today;
+    return h('button', { class: 'rm-list-row', onclick: () => { close(); peekTask(u.id, t.id); } },
+      h('span', { class: 'muted cycle-key' }, key(t)),
+      h('span', { class: 'rm-list-main' }, h('b', null, t.title),
+        t.dueDate && h('small', { class: late ? 'danger-text' : 'muted' }, (late ? 'просрочено · срок ' : 'срок ') + t.dueDate.split('-').reverse().join('.'))),
+      t.assigneeId ? avatar(personById(t.assigneeId), 'sm') : h('span'));
+  }) : emptyBlock('В колонке пусто', { ic: 'list' }));
 }
 
 export async function renderUnitPage() {

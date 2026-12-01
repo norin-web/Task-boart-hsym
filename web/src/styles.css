@@ -1766,18 +1766,21 @@ button.prefs-row { width: 100%; border: 0; border-radius: 0; background: none; c
 .sel-menu .sel-search { position: sticky; top: 0; z-index: 1; width: 100%; height: 36px; margin: 0 0 4px; border-radius: 10px; background: var(--surface); box-shadow: 0 -8px 0 var(--surface); }
 .sel-menu .sel-empty { padding: 8px 10px; }
 
-/* «Цикл задач» на обзоре юнита MVP: все колонки доски по порядку — число, просрочено, кто в колонке */
+/* «Цикл задач» на обзоре юнита MVP: все колонки доски по порядку — число, просрочено, кто в колонке; без подсветки при наведении */
 .cycle-block { margin-bottom: 24px; }
+.cycle-bar { margin-bottom: 12px; }
 .cycle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.cycle-tile { text-decoration: none; color: inherit; min-height: 96px; transition: box-shadow .15s; }
-.cycle-tile:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
-.cycle-tile .cs-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.cycle-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cycle-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cycle-tile { font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; min-height: 112px;
+  grid-template-areas: 'label label' 'n sub' 'late late'; align-items: end; }
+.cycle-tile:disabled { cursor: default; }
+.cycle-tile .cs-label { display: flex; align-items: flex-start; gap: 6px; min-width: 0; align-self: start; }
+.cycle-step { font-size: 11px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.cycle-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px; }
+.cycle-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
 .cycle-tile.empty .cs-n { color: var(--muted); }
-.cycle-tile.done .cs-n { color: var(--muted); }
-.cycle-sub { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.cycle-late { font-size: 12px; font-weight: 600; color: var(--danger); white-space: nowrap; }
+.cycle-sub { display: flex; justify-content: flex-end; align-items: center; }
+.cycle-late { grid-area: late; font-size: 12px; line-height: 16px; min-height: 16px; font-weight: 600; color: var(--danger); white-space: nowrap; }
 .cycle-who { display: flex; }
 .cycle-who .avatar { box-shadow: 0 0 0 2px var(--surface); }
 .cycle-who .avatar + .avatar { margin-left: -6px; }
+.cycle-key { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 56px; }
