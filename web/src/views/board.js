@@ -635,7 +635,7 @@ const CARD_PARTS = [
   ['checklist', 'Чеклист и подзадачи'], ['comments', 'Комментарии'], ['due', 'Срок'], ['assignee', 'Исполнитель'],
 ];
 // по умолчанию — как в макете B01: иконки ссылок выключены (включаются в «⋯ → Что показывать»)
-const CARD_OFF = new Set(['links']);
+const CARD_OFF = new Set(['links', 'key']); // макет B01: ключа на карточке нет (он в открытой карточке)
 export const cardShow = () => ({ ...Object.fromEntries(CARD_PARTS.map(([k]) => [k, !CARD_OFF.has(k)])), ...(((me() || {}).prefs || {}).cardShow || {}) });
 function setCardShow(patch, redraw = renderTasks) {
   const p = me();

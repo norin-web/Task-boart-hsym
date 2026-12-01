@@ -3683,3 +3683,6 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .card-req .avatar.sm { width: 24px; height: 24px; }
 /* шапка доски юнита как в макете B01: поиск → колокольчик → «Добавить» → настройки */
 .tb-right > .head-search { order: -1; }
+/* B01, правка владельца: без ключа сверху, поля карточки 12 со всех сторон, строка «Запросы» на светлой подложке */
+.board .card { padding: 12px; }
+.card-reqs-head { background: #F7F7FD; border-radius: 8px; padding: 4px; }
