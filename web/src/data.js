@@ -51,7 +51,7 @@ export async function initBackend(opts = {}) {
   if (mode === 'supabase') {
     supabase = createClient(URL_, KEY, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
     // чтения одного такта — одним запросом к базе (read_batch): каждый сетевой запрос стоит дорого
-    backend = createBackend(batchClient(supabase), { invoke });
+    backend = createBackend(batchClient(supabase), { invoke, lazyLog: true }); // lazyLog: журнал правок — в фоне, ответ не ждёт
     return;
   }
   // Локальная база — одна на браузер, и две вкладки затирают данные друг друга: работает только одна

@@ -1055,7 +1055,7 @@ export function patchTask(t, patch, opts = {}) {
   renderTasks();
   const unitId = t.unitId;
   return send('updateTask',
-    () => ({ id: t.id, patch, expectedUpdatedAt: opts.noCheck ? null : t.updatedAt }),
+    () => ({ id: t.id, unitId: t.unitId, patch, expectedUpdatedAt: opts.noCheck ? null : t.updatedAt }), // unitId — юнит грузится вместе с задачей
     real => {
       // Сервер мог назначить задачу на меня сам (ревью) — счётчик новых сразу, не дожидаясь пульса
       if (real.assigneeId === S.meId && t.assigneeId !== S.meId) { S.unread += 1; renderUnread(); }

@@ -691,8 +691,9 @@ export function createBackend(db, opts = {}) {
   }
   /** Флоу по типам запроса: свой у юнита (настройки юнита), иначе студии (app_settings.flows), иначе по умолчанию. */
   const flows = async unitId => {
-    const saved = (await setting('flows')) || {};
-    const own = unitId ? unitSettings((await findUnit(unitId)).settings).flows : {};
+    const [savedRaw, unit] = await Promise.all([setting('flows'), unitId ? findUnit(unitId) : null]); // одним пакетом
+    const saved = savedRaw || {};
+    const own = unit ? unitSettings(unit.settings).flows : {};
     return Object.fromEntries(Object.keys(REQUEST_TYPES).map(k => [k, own[k] || (k in saved ? cleanFlow(saved[k]) : DEFAULT_FLOWS[k])]));
   };
   /** «Смотреть как»: id того, за кого смотрит разработчик (не он сам), иначе ''. Права проверяет база (notifications_of). */
@@ -745,9 +746,17 @@ export function createBackend(db, opts = {}) {
    */
   async function fitsAssignee(unitId, { kind, step, departmentId }, assigneeId) {
     if (!assigneeId) return;
-    const anyone = (await people()).find(x => x.id === assigneeId);
+    // всё нужное — одним заходом (чтения уходят одним пакетом): каждый лишний круг до сервера — ~0,2 с ожидания
+    const isStage = kind === 'stage' && step !== 'release';
+    const [ppl, members, manages, flowPos] = await Promise.all([
+      people(), unitMembers(unitId),
+      // идут заранее, вместе со списками; сбой здесь не должен ронять назначение человека вне юнита (раньше до них не доходило)
+      isStage ? rpc('can_manage', { p_unit: unitId }).catch(() => false) : false,
+      isStage ? stagePosition(unitId, step).catch(() => '') : '',
+    ]);
+    const anyone = ppl.find(x => x.id === assigneeId);
     if (anyone && !anyone.active) fail(`${anyone.name} отключён — выберите другого исполнителя`, 'RULE');
-    const person = (await unitPeople(unitId)).find(x => x.id === assigneeId);
+    const person = members.some(m => m.personId === assigneeId) ? anyone : null;
     if (!person) return;
     if (kind === 'stage' && step === 'release') {
       if (person.access !== 'rm') fail(`Релиз ведёт релиз-менеджер: ${person.name} им не является`, 'RULE');
@@ -755,9 +764,9 @@ export function createBackend(db, opts = {}) {
     }
     // CEO и PM юнита назначают этап на любого человека юнита (тексты в дизайне — копирайтеру и т. п.);
     // позицию этапа проверяем только у остальных (лид раздаёт своим людям)
-    if (kind === 'stage' && await rpc('can_manage', { p_unit: unitId })) return;
+    if (kind === 'stage' && manages) return;
     // позиция этапа — по флоу (шаг → позиция), а не текущая позиция задачи (её могли сбить прежние назначения)
-    if (kind === 'stage') departmentId = (await stagePosition(unitId, step)) || departmentId;
+    if (kind === 'stage') departmentId = flowPos || departmentId;
     if (kind === 'stage' && departmentId && !person.positionIds.includes(departmentId)) {
       const d = await one('departments', departmentId);
       fail(`${person.name} — не ${d ? '«' + d.name + '»' : 'нужной позиции'}: выберите человека этой позиции`, 'RULE');
@@ -779,9 +788,11 @@ export function createBackend(db, opts = {}) {
   /** Отдел (позиция) исполнителя — подставляется в задачу, если отдел не выбран. Сначала позиция из профиля. */
   async function memberDept(unitId, personId) {
     if (!personId) return '';
-    const person = await run(T('people').select('position_id').eq('id', personId).maybeSingle());
+    const [person, m] = await Promise.all([ // одним пакетом
+      run(T('people').select('position_id').eq('id', personId).maybeSingle()),
+      run(T('unit_members').select('department_id').eq('unit_id', unitId).eq('person_id', personId).maybeSingle()),
+    ]);
     if (person && person.position_id) return person.position_id;
-    const m = await run(T('unit_members').select('department_id').eq('unit_id', unitId).eq('person_id', personId).maybeSingle());
     return m ? m.department_id : '';
   }
 
@@ -816,17 +827,17 @@ export function createBackend(db, opts = {}) {
     if (!deps.length) return rows;
     const known = Object.fromEntries(rows.map(r => [r.id, r]));
     const missing = deps.filter(id => !known[id]);
-    const more = missing.length ? await run(T('tasks').select('id,unit_id,status,archived').in('id', missing)) : [];
-    const all_ = { ...known, ...Object.fromEntries(more.map(r => [r.id, r])) };
-    const unitIds = [...new Set(Object.values(all_).map(r => r.unit_id))];
-    const units = unitIds.length ? await run(T('units').select('id,settings').in('id', unitIds)) : [];
+    const unitIds = [...new Set(deps.filter(id => known[id]).map(id => known[id].unit_id))];
+    // одним кругом до сервера: колонки юнитов известных зависимостей и — для остальных (их нет в списке или они не видны
+    // человеку) — какие из них не закрыты (open_task_ids: закрытые и архивные не держат; спрашивать можно о зависимостях видимых)
+    const [units, got] = await Promise.all([
+      unitIds.length ? run(T('units').select('id,settings').in('id', unitIds)) : [],
+      missing.length ? rpc('open_task_ids', { p_ids: missing }) : [],
+    ]);
     const ST = Object.fromEntries(units.map(u => [u.id, unitSettings(u.settings)]));
-    const done = r => !!r && (r.archived || (!!ST[r.unit_id] && kindOf(ST[r.unit_id], r.status) === 'done')); // архивный — не держит
-    // зависимости, не видные этому человеку (чужая позиция), — одним вопросом к базе: какие из них не закрыты
-    const hidden = deps.filter(id => !all_[id]);
-    const got = hidden.length ? await rpc('open_task_ids', { p_ids: hidden }) : [];
-    const openHidden = new Set((Array.isArray(got) ? got : got ? [got] : []).map(x => (x && typeof x === 'object' ? Object.values(x)[0] : x)));
-    return rows.filter(r => !(json(r.depends_on, []) || []).some(id => (all_[id] ? !done(all_[id]) : openHidden.has(id))));
+    const done = r => r.archived || (!!ST[r.unit_id] && kindOf(ST[r.unit_id], r.status) === 'done'); // архивный — не держит
+    const openMissing = new Set((Array.isArray(got) ? got : got ? [got] : []).map(x => (x && typeof x === 'object' ? Object.values(x)[0] : x)));
+    return rows.filter(r => !(json(r.depends_on, []) || []).some(id => (known[id] ? !done(known[id]) : openMissing.has(id))));
   }
 
   /**
@@ -1552,7 +1563,8 @@ export function createBackend(db, opts = {}) {
      * expectedUpdatedAt — защита от перезаписи чужих изменений (код ошибки CONFLICT).
      */
     async updateTask(p, ctx) {
-      const r = await findTask(p.id);
+      // юнит (колонки) нужен при смене статуса: клиент подсказывает unitId — грузим вместе с задачей, одним пакетом
+      const [r, hintUnit] = await Promise.all([findTask(p.id), p.patch && 'status' in p.patch && p.unitId ? one('units', str(p.unitId, 40)) : null]);
       if (p.expectedUpdatedAt && r.updated_at !== p.expectedUpdatedAt) {
         fail('Задачу уже изменил кто-то другой', 'CONFLICT', taskOut(r));
       }
@@ -1591,7 +1603,7 @@ export function createBackend(db, opts = {}) {
         if (v !== (t.spec_url || '')) { change('specUrl', t.spec_url || '', v); t.spec_url = v; }
       }
       if ('status' in patch) {
-        const st = unitSettings((await findUnit(t.unit_id)).settings);
+        const st = unitSettings((hintUnit && hintUnit.id === t.unit_id ? hintUnit : await findUnit(t.unit_id)).settings);
         if (!st.columns.some(c => c.id === patch.status)) fail('Такой колонки нет');
         if (patch.status !== t.status) {
           change('status', t.status, patch.status);
@@ -1617,12 +1629,15 @@ export function createBackend(db, opts = {}) {
       if ('assigneeId' in patch) {
         const v = str(patch.assigneeId, 40);
         if (v !== t.assignee_id) {
-          await fitsAssignee(t.unit_id, { kind: t.kind, step: t.step, departmentId: 'departmentId' in patch ? await validDept(patch.departmentId) : t.department_id }, v);
+          // проверка исполнителя и его позиция — параллельно (один круг до сервера вместо нескольких)
+          const [, d] = await Promise.all([
+            fitsAssignee(t.unit_id, { kind: t.kind, step: t.step, departmentId: t.department_id }, v),
+            // Позиция задачи следует за исполнителем (если её не задали явно в этом же изменении);
+            // у этапа запроса позиция — своя, по флоу («Метаданные» — ASO), исполнитель её не меняет
+            t.kind !== 'stage' && !('departmentId' in patch) ? memberDept(t.unit_id, v) : '',
+          ]);
           change('assigneeId', t.assignee_id, v);
           t.assignee_id = v;
-          // Позиция задачи следует за исполнителем (если её не задали явно в этом же изменении);
-          // у этапа запроса позиция — своя, по флоу («Метаданные» — ASO), исполнитель её не меняет
-          const d = t.kind !== 'stage' && !('departmentId' in patch) && (await memberDept(t.unit_id, v));
           if (d && d !== t.department_id) { change('departmentId', t.department_id, d); t.department_id = d; }
         }
       }
@@ -1699,7 +1714,8 @@ export function createBackend(db, opts = {}) {
           if (fresh && fresh.updated_at !== r.updated_at) fail('Задачу уже изменил кто-то другой', 'CONFLICT', taskOut(fresh));
           fail('Недостаточно прав: менять можно только свои задачи', 'FORBIDDEN');
         }
-        await log(logs, ctx);
+        // журнал на сервере — в фоне (opts.lazyLog, браузер): ответ не ждёт ещё одного круга; в тестах — по порядку
+        if (opts.lazyLog) log(logs, ctx).catch(e => console.warn('activity:', e && e.message)); else await log(logs, ctx);
         if ('description' in patch && saved[0].description !== r.description) await notifyMentions(t.id, saved[0].description, r.description, 'description');
         return taskOut(saved[0]); // из базы: исполнителя мог сменить триггер ревью
       }
@@ -1914,22 +1930,27 @@ export function createBackend(db, opts = {}) {
       const withDone = p.withDone !== false;
       const q = build => (withDone ? build : build.eq('done_at', ''));
       // свои задачи + отправленные мной на ревью (они у ревьюера, но видны мне в Review — можно забрать обратно)
-      const myId = (await rpc('my_person_id', {}).catch(() => '')) || '';
-      const [mine, sent, doneIds, testRows] = await Promise.all([
+      // всё, что не зависит друг от друга, — одним кругом до сервера
+      const [myId0, mine, sent, doneIds, testAll, places] = await Promise.all([
+        rpc('my_person_id', {}).catch(() => ''),
         all(() => q(T('tasks').select('*').eq('assignee_id', me).eq('archived', false)).order('id')),
         all(() => q(T('tasks').select('*').eq('review_from', me).eq('archived', false)).order('id')),
         withDone ? [] : all(() => T('tasks').select('id,unit_id').eq('assignee_id', me).eq('archived', false).neq('done_at', '').order('id')),
-        // сданные на тестирование этапы iOS (QA ещё не принял) — только на своей доске (не «смотреть как»)
-        me && me === myId ? rpc('my_on_test', {}).catch(() => []) : [],
+        me ? rpc('my_on_test', {}).catch(() => []) : [],
+        all(() => T('my_board').select('task_id,stage,ord').eq('person_id', me).order('task_id')),
       ]);
+      const myId = myId0 || '';
+      // сданные на тестирование этапы iOS (QA ещё не принял) — только на своей доске (не «смотреть как»)
+      const testRows = me && me === myId ? testAll : [];
       const onTest = Object.fromEntries((Array.isArray(testRows) ? testRows : testRows ? [testRows] : []).map(r => [r.task_id, r.qa_id || '']));
       // готовые скрыты — сданные на тест всё равно нужны: догружаем их
       const extra = withDone ? [] : await inChunks(Object.keys(onTest).filter(id => !mine.some(x => x.id === id)), ids => T('tasks').select('*').in('id', ids));
-      const rows = await hideWaiting([...mine, ...extra, ...sent.filter(t => !mine.some(x => x.id === t.id) && !extra.some(x => x.id === t.id))]);
-      const unitIds = [...new Set(rows.map(t => t.unit_id))];
-      const [units, places] = await Promise.all([
+      const all_ = [...mine, ...extra, ...sent.filter(t => !mine.some(x => x.id === t.id) && !extra.some(x => x.id === t.id))];
+      const unitIds = [...new Set(all_.map(t => t.unit_id))];
+      // скрыть ждущие и юниты — вместе
+      const [rows, units] = await Promise.all([
+        hideWaiting(all_),
         unitIds.length ? run(T('units').select('id,name,key,color,settings,archived').in('id', unitIds)) : [],
-        all(() => T('my_board').select('task_id,stage,ord').eq('person_id', me).order('task_id')),
       ]);
       const live = new Set(units.filter(u => !u.archived).map(u => u.id));
       const shown = rows.filter(t => live.has(t.unit_id));
