@@ -736,9 +736,12 @@ function requestsBlock(t) {
  */
 function cardTitle(title) {
   const p = parseTitle(title);
-  if (!p || p.type.length <= 48) return title;
-  const type = p.type.slice(0, 46).trimEnd() + '…';
-  return `${p.app} - [${type}]` + (p.dept ? ` - ${p.dept}` : '');
+  if (!p) return title;
+  // номер апдейта на доске не пишем («[Update #1: Prod UPD]» → «[Prod UPD]»): тип — меткой Update, номер — в открытой карточке
+  let type = p.type.replace(/^Update\s*#\d+\s*:?\s*/i, '');
+  if (type.length > 48) type = type.slice(0, 46).trimEnd() + '…';
+  if (type === p.type && p.type.length <= 48) return title;
+  return p.app + (type ? ` - [${type}]` : '') + (p.dept ? ` - ${p.dept}` : '');
 }
 
 export function taskCard(t, inLane, env = boardEnv()) {
