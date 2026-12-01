@@ -3752,7 +3752,7 @@ export function createBackend(db, opts = {}) {
 
     async getAccounts() {
       const [rows, units, links] = await Promise.all([
-        all(() => T('tasks').select('id,unit_id,num,title,status,assignee_id,due_date,app_id,parent_id,depends_on,done_at,created_at,created_by,description').eq('kind', 'stage').eq('step', 'account').eq('archived', false).order('created_at').order('id')),
+        all(() => T('tasks').select('id,unit_id,num,title,status,assignee_id,due_date,app_id,parent_id,depends_on,done_at,created_at,created_by,description,checklist').eq('kind', 'stage').eq('step', 'account').eq('archived', false).order('created_at').order('id')),
         all(() => T('units').select('id,key,settings,archived').order('id')),
         all(() => T('task_links').select('task_id,url').eq('field_id', ACCOUNT_LINK).order('task_id')),
       ]);
@@ -3779,6 +3779,8 @@ export function createBackend(db, opts = {}) {
           requestId: t.parent_id || '', done, doneAt: t.done_at || '', createdAt: t.created_at, url: L[t.id] || '',
           // заявка разработчика: кто оставил и его комментарий (описание после первой строки «Заявка на аккаунт от …»)
           createdBy: t.created_by || '', comment: String(t.description || '').split('\n\n').slice(1).join('\n\n').trim(),
+          // что завести (Почта, Terms и Privacy, Bundle ID, App ID, API-ключ) — чеклист этапа, отмечается в окне заявки
+          checklist: json(t.checklist, []) || [],
           blocked: !done && (json(t.depends_on, []) || []).some(id => openSet.has(id)),
           app: a ? { id: a.id, name: a.name, color: a.color, iconUrl: a.icon_url || '', unitId: a.unit_id } : null,
         };

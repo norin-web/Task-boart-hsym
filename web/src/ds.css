@@ -3731,3 +3731,65 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 /* редактор вопросов опросника: порядок — перетаскиванием за grip */
 .dqe-drag { display: inline-flex; padding-top: 10px; color: var(--border-strong); cursor: grab; flex: none; }
 .dqe-row.sortable-chosen { cursor: grabbing; }
+
+/* ---------- Окно заявки на аккаунт (макет Paper «C01 · Аккаунты · окно заявки») ---------- */
+.modal.acc-dlg { width: min(560px, calc(100vw - 32px)); max-width: 560px; padding: 0; border-radius: var(--r-shell); background: var(--surface); }
+.acc-dlg .modal-head { padding: 20px 20px 16px; margin: 0; align-items: center; gap: 12px; }
+.acc-dlg .modal-head h2 { flex: 1; min-width: 0; margin: 0; font-size: inherit; font-weight: inherit; }
+.acc-dlg .modal-body { padding: 0; display: flex; flex-direction: column; }
+.acc-dlg-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.acc-dlg-head > .uc-icon { width: 44px; height: 44px; border-radius: 11px; flex: none; box-shadow: none; }
+.acc-dlg-ic { width: 44px; height: 44px; border-radius: 11px; background: #F2F3F6; color: #3D4250; display: grid; place-items: center; font-size: 16px; font-weight: 700; line-height: 20px; flex: none; }
+.acc-dlg-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.acc-dlg-name { font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -.01em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-dlg-sub { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); min-width: 0; }
+.acc-dlg-sub > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 600; flex: none; background: var(--surface-3); color: var(--text-2); }
+.acc-pill > i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.acc-pill.progress { background: var(--info-soft); color: var(--info); }
+.acc-pill.done { background: var(--ok-soft); color: var(--ok); }
+.acc-dlg-sec { display: flex; flex-direction: column; gap: 8px; padding: 0 20px 16px; }
+.acc-dlg-sec.last { padding-bottom: 20px; }
+.acc-dlg-lbl { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); }
+.acc-dlg-req { background: #F7F8FA; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.acc-dlg-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acc-dlg-by > b { font-size: 13px; line-height: 16px; font-weight: 600; color: var(--text); flex: none; }
+.acc-dlg-by > span:last-child { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-dlg-req > p { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); white-space: pre-wrap; }
+.acc-dlg-req > p.muted { color: var(--muted); }
+.acc-dlg-req .acc-wait { font-size: 12px; }
+.acc-dlg-doc { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); cursor: text; }
+.acc-dlg-doc:focus-within { box-shadow: inset 0 0 0 1px var(--text); }
+.acc-dlg-docic { display: inline-flex; color: #0F9D58; flex: none; }
+.acc-dlg-link { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; line-height: 16px; font-weight: 500; color: var(--text); padding: 0; }
+.acc-dlg-link::placeholder { color: var(--muted); }
+.acc-dlg-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.acc-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); font: inherit; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.acc-chip.on { background: #DDF6E1; color: #0F6E1F; box-shadow: none; }
+.acc-chip:disabled { cursor: default; }
+.acc-dlg-thread { display: flex; flex-direction: column; gap: 10px; }
+.acc-dlg-thread:empty { display: none; }
+.acc-dlg-loading { font-size: 12px; }
+.acc-dlg-c { display: flex; gap: 8px; }
+.acc-dlg-c > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.acc-dlg-cby { font-size: 12px; line-height: 16px; } .acc-dlg-cby b { font-weight: 600; color: var(--text); } .acc-dlg-cby span { font-weight: 500; color: var(--muted); }
+.acc-dlg-ct { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.acc-dlg-text { min-height: 64px; resize: vertical; border: 0; outline: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); padding: 10px 12px; font: inherit; font-size: 13px; line-height: 16px; font-weight: 500; color: var(--text); background: var(--surface); }
+.acc-dlg-text:focus { box-shadow: inset 0 0 0 1px var(--text); }
+.acc-dlg-text::placeholder { color: var(--muted); }
+.acc-dlg .modal-foot { margin: 0; padding: 14px 20px; background: #FBFBFC; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-shell) var(--r-shell); }
+.acc-dlg .modal-foot > .left { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acc-dlg-full { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); }
+.acc-dlg-send, .acc-dlg-main { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; gap: 6px; }
+.acc-dlg-send { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border: 0; color: var(--text); }
+.acc-dlg-main:disabled { opacity: .4; }
+@media (max-width: 520px) { .acc-dlg-full { display: none; } }
+.acc-dlg .modal-foot .btn.acc-dlg-send, .acc-dlg .modal-foot .btn.acc-dlg-main { height: 36px; min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.acc-dlg-text { resize: none; }
+/* телефон: название и ключ целиком, статус — под ними */
+@media (max-width: 520px) {
+  .acc-dlg-head { flex-wrap: wrap; row-gap: 8px; }
+  .acc-dlg-tt { flex-basis: calc(100% - 56px); }
+  .acc-dlg-name, .acc-dlg-sub > span:last-child { white-space: normal; }
+  .acc-dlg-head > .acc-pill { margin-left: 56px; }
+}

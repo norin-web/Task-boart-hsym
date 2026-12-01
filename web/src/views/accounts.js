@@ -4,8 +4,8 @@
  * RM прикрепляет Google Doc с данными (почта, Terms / Privacy, Bundle ID, App ID, API-ключ) — ссылку «Аккаунт»;
  * она общая на запрос: её видят все этапы. Закрыть — только со ссылкой.
  */
-import { S, unitById, personById, isStaff, fmtDate, safeUrl, todayStr, plural } from '../state.js';
-import { $, h, icon, fill, topbar, toast, showErr, skeleton } from '../ui.js';
+import { S, unitById, personById, isStaff, fmtDate, fmtDateTime, relTime, deptById, safeUrl, todayStr, plural } from '../state.js';
+import { $, h, icon, fill, topbar, toast, showErr, skeleton, modal, avatar } from '../ui.js';
 import { call, send, swr } from '../api.js';
 import { currentView } from '../router.js';
 import { peekTask } from './task.js';
@@ -71,8 +71,8 @@ export async function renderAccounts() {
     paint();
     const overdue = !x.done && x.dueDate && x.dueDate < todayStr();
     const who = personById(x.assigneeId);
-    const open = () => peekTask(x.unitId, x.id);
-    return h('article', { class: 'acc-card' + (x.blocked ? ' waiting' : '') + (x.done ? ' done' : ''), tabindex: '0', title: 'Открыть этап',
+    const open = () => openRequest(x);
+    return h('article', { class: 'acc-card' + (x.blocked ? ' waiting' : '') + (x.done ? ' done' : ''), tabindex: '0', title: 'Открыть заявку',
       onclick: e => { if (!e.target.closest('button, a, input')) open(); }, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } },
       h('div', { class: 'acc-top' },
         x.app ? appIcon(x.app, 'md') : h('span'),
@@ -89,6 +89,92 @@ export async function renderAccounts() {
         who && !mine && h('span', null, who.name.split(' ')[0])),
       actions);
   };
+
+  /**
+   * Окно заявки (макет Paper «C01 · Аккаунты · окно заявки»): заявка разработчика, ссылка на Google Doc, что завести (чеклист),
+   * переписка RM с разработчиком и следующий шаг. Полная карточка этапа — только по ссылке «Открыть этап целиком».
+   */
+  function openRequest(x) {
+    const u = unitById(x.unitId);
+    const canEdit = () => !x.done && !x.blocked && (x.assigneeId === S.meId || isStaff());
+    const who = personById(x.createdBy);
+    const pos = who && deptById(who.positionId);
+    const days = Math.max(0, Math.floor((Date.now() - Date.parse(x.createdAt)) / 864e5));
+    const STATE = { todo: ['Заявка', 'todo'], progress: ['В работе', 'progress'], done: ['Готово', 'done'] };
+    const pill = h('span', { class: 'acc-pill' });
+    const paintPill = () => { const [t, c] = STATE[x.state]; pill.className = 'acc-pill ' + c; fill(pill, h('i'), t); };
+    paintPill();
+    const head = h('div', { class: 'acc-dlg-head' },
+      x.app && x.app.iconUrl ? appIcon(x.app, 'lg') : h('span', { class: 'acc-dlg-ic' }, ((x.app ? x.app.name : x.title) || '?').slice(0, 1).toUpperCase()),
+      h('div', { class: 'acc-dlg-tt' },
+        h('div', { class: 'acc-dlg-name' }, x.app ? x.app.name : x.title),
+        h('div', { class: 'acc-dlg-sub' }, u && h('span', { class: 'rj-unit', style: { '--c': u.color } }, u.name), h('span', null, 'Заявка на аккаунт · ' + x.key))),
+      pill);
+
+    // заявка разработчика
+    const req = h('section', { class: 'acc-dlg-sec' }, h('div', { class: 'acc-dlg-lbl' }, 'Заявка'),
+      h('div', { class: 'acc-dlg-req' },
+        h('div', { class: 'acc-dlg-by' }, who && avatar(who, 'sm'), h('b', null, who ? who.name : 'Разработчик'),
+          h('span', null, [pos && pos.name, x.createdAt && fmtDateTime(x.createdAt), !x.done && `висит ${days} д`].filter(Boolean).join(' · '))),
+        x.comment ? h('p', null, x.comment) : h('p', { class: 'muted' }, 'Без комментария'),
+        x.blocked && h('div', { class: 'acc-wait' }, icon('lock', 12), 'Ждёт предыдущий этап — взять в работу можно после него')));
+
+    // ссылка на Google Doc: сохраняется по Enter или при уходе с поля
+    const link = h('input', { class: 'acc-dlg-link', type: 'url', value: x.url, maxlength: 2000, placeholder: 'Вставьте ссылку на Google Doc…', disabled: !canEdit(),
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); link.blur(); } },
+      onblur: async () => { const v = link.value.trim(); if (v === x.url) return; link.disabled = true; await saveLink(x, v); link.disabled = !canEdit(); paintState(); } });
+    const openDoc = h('a', { class: 'icon-btn sm', target: '_blank', rel: 'noopener noreferrer', title: 'Открыть документ' }, icon('link', 14));
+    const docRow = h('label', { class: 'acc-dlg-doc' }, h('span', { class: 'acc-dlg-docic', 'aria-hidden': 'true' }, icon('doc', 16)), link, openDoc);
+    // что завести — чеклист этапа (пункт про Google Doc — это само поле выше)
+    const items = (x.checklist || []).filter(i => !/Google Doc/i.test(i.text));
+    const chips = h('div', { class: 'acc-dlg-chips' });
+    const paintChips = () => fill(chips, items.map(i => h('button', {
+      type: 'button', class: 'acc-chip' + (i.done ? ' on' : ''), disabled: !canEdit(), 'aria-pressed': String(!!i.done),
+      onclick: async () => {
+        i.done = !i.done; paintChips();
+        try { await send('updateTask', { id: x.id, patch: { checklist: x.checklist } }); } catch (e) { i.done = !i.done; paintChips(); showErr(e); }
+      },
+    }, i.done && icon('check', 12), i.text)));
+    paintChips();
+    const doc = h('section', { class: 'acc-dlg-sec' }, h('div', { class: 'acc-dlg-lbl' }, 'Данные аккаунта · Google Doc'), docRow, items.length > 0 && chips);
+
+    // переписка
+    const thread = h('div', { class: 'acc-dlg-thread' }, h('div', { class: 'muted acc-dlg-loading' }, 'Загружаю комментарии…'));
+    const mineIsDev = x.createdBy && x.createdBy === S.meId;
+    const text = h('textarea', { class: 'acc-dlg-text', rows: 2, maxlength: 5000, placeholder: mineIsDev ? 'Написать релиз-менеджеру…' : 'Написать разработчику…',
+      oninput: () => { sendBtn.disabled = !text.value.trim(); } });
+    const comment = c => { const p = personById(c.authorId); return h('div', { class: 'acc-dlg-c' }, avatar(p, 'sm'),
+      h('div', null, h('div', { class: 'acc-dlg-cby' }, h('b', null, p ? p.name : '—'), h('span', null, ' · ' + relTime(c.at))), h('div', { class: 'acc-dlg-ct' }, c.text))); };
+    let list = [];
+    const paintThread = () => fill(thread, list.map(comment));
+    call('getTaskExtras', { taskId: x.id }).then(r => { list = r.comments || []; paintThread(); }).catch(() => fill(thread));
+    const talk = h('section', { class: 'acc-dlg-sec last' }, h('div', { class: 'acc-dlg-lbl' }, 'Комментарий'), thread, text);
+
+    // низ: полная карточка — тихой ссылкой; «Отправить» — комментарий; главная — следующий шаг
+    let close = null;
+    const full = h('button', { type: 'button', class: 'link-btn acc-dlg-full', onclick: () => { close(); peekTask(x.unitId, x.id); } }, 'Открыть этап целиком');
+    const sendBtn = h('button', { type: 'button', class: 'btn acc-dlg-send', disabled: true, onclick: async () => {
+      const v = text.value.trim(); if (!v) return;
+      sendBtn.disabled = true;
+      try { list.push(await send('addComment', { taskId: x.id, text: v })); text.value = ''; paintThread(); } catch (e) { showErr(e); sendBtn.disabled = false; }
+    } }, 'Отправить');
+    const main = h('button', { type: 'button', class: 'btn primary acc-dlg-main' });
+    const paintState = () => {
+      paintPill();
+      openDoc.hidden = !x.url; if (x.url) openDoc.href = safeUrl(x.url);
+      const can = canEdit();
+      main.hidden = x.done || !can;
+      if (x.state === 'todo') { fill(main, 'Взять в работу'); main.disabled = false; main.title = ''; main.onclick = async () => { await setStatus(x, 'progress', 'Заявка в работе'); x.state = 'progress'; paintState(); }; }
+      else {
+        fill(main, icon('check', 14), 'Аккаунт готов');
+        main.disabled = !x.url;
+        main.title = x.url ? 'Разработчик получит уведомление' : 'Сначала вставьте ссылку на Google Doc';
+        main.onclick = async () => { if (!x.url) return; await setStatus(x, 'done', `Аккаунт «${x.app ? x.app.name : x.title}» готов — разработке ушло уведомление`); close(); };
+      }
+    };
+    paintState();
+    close = modal({ title: head, cls: 'acc-dlg', body: [req, doc, talk], actions: [], footLeft: [full, h('span', { class: 'spacer' }), sendBtn, main] });
+  }
 
   function draw() {
     const by = { todo: [], progress: [], done: [] };
