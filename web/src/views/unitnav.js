@@ -12,7 +12,7 @@ import { link } from '../router.js';
 function tabs(u) {
   const apps = (S.apps || []).filter(a => a.unitId === u.id && !a.archived).length;
   const last = LS.get('tasksMode', 'board');
-  const tasksTab = [last === 'list' ? 'list' : last === 'cycle' && fullCycle(u) ? 'cycle' : 'board', 'Задачи', 'list', 0, 'tasks'];
+  const tasksTab = [last === 'list' ? 'list' : 'board', 'Задачи', 'list', 0, 'tasks'];
   // MVP: обзора нет, «Задачи» — первая вкладка (внутри — и полный цикл, вид «Цикл»)
   if (fullCycle(u)) return [tasksTab, seesApps() && ['apps', 'Приложения', 'app', apps],
     !ownTeamsOnly() && (me() || {}).access !== 'rm' && ['team', 'Команда', 'users', S.board ? S.board.members.length : 0],

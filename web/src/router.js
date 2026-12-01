@@ -264,8 +264,8 @@ export async function render() {
 
   if (r.mode === 'settings' && !isStaff()) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   if (['overview', 'apps'].includes(r.mode) && !seesApps()) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
-  // MVP: обзора нет — «Задачи» главные; «Цикл» — только у MVP
-  if ((r.mode === 'overview' && fullCycle(S.board.unit)) || (r.mode === 'cycle' && !fullCycle(S.board.unit))) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
+  // MVP: обзора нет — «Задачи» главные; вида «Цикл» больше нет (владелец: всё — на доске по макету B01)
+  if ((r.mode === 'overview' && fullCycle(S.board.unit)) || r.mode === 'cycle') return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   if (ownTeamsOnly() && (r.mode === 'team' || (r.team && myAccess() === 'member') || (r.team && !((me() || {}).teamIds || []).includes(r.team)))) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   const key = r.mode + ':' + r.unit + (r.team ? ':' + r.team : '');
   const fkey = r.f || '';  // фильтр из адреса не входит в ключ экрана (по ключу экраны сверяют, что страница не устарела)

@@ -3468,6 +3468,8 @@ declare
   cur_kind text;
   v_prog text;
   v_rev text;
+  v_rej text;
+  rejected boolean;
   started boolean;
   sent boolean;
   target text;
@@ -3481,14 +3483,21 @@ begin
   if cur_kind = 'done' then return; end if;
   select c ->> 'id' into v_prog from jsonb_array_elements(cols) c where c ->> 'kind' = 'progress' and c ->> 'id' <> 'review' and c ->> 'id' <> 'rework' limit 1;
   select c ->> 'id' into v_rev from jsonb_array_elements(cols) c where c ->> 'id' = 'review' limit 1;
+  -- колонка «Реджект» (если у юнита есть): приложение с реджектом Apple стоит в ней, пока релиз не отправят снова (владелец, 2026-12-01)
+  select c ->> 'id' into v_rej from jsonb_array_elements(cols) c
+   where lower(c ->> 'id') like 'reject%' or lower(c ->> 'name') like 'реджект%' or lower(c ->> 'name') like 'reject%' limit 1;
   select exists (select 1 from tasks s join units su on su.id = s.unit_id, jsonb_array_elements(su.settings -> 'columns') c
                   where s.parent_id = r.id and not s.archived and c ->> 'id' = s.status and c ->> 'kind' <> 'todo') into started;
   select exists (select 1 from tasks s where s.parent_id = r.id and not s.archived and s.step = 'release' and s.release ->> 'phase' = 'submitted') into sent;
-  target := case when sent and v_rev is not null then v_rev when started then v_prog end;
+  select exists (select 1 from tasks s where s.parent_id = r.id and not s.archived and s.step = 'release' and s.release ->> 'phase' = 'rejected') into rejected;
+  target := case when rejected and v_rej is not null then v_rej when sent and v_rev is not null then v_rev when started then v_prog end;
   if target is null or target = r.status then return; end if;
   -- из «К выполнению» — куда угодно вперёд; «В работе» → «В ревью» после отправки; «В ревью» → «В работе» только после реджекта
   if not (cur_kind = 'todo'
           or (r.status = v_prog and target = v_rev)
+          -- реджект: из работы или ревью — в «Реджект»; отправили снова — из «Реджекта» в ревью
+          or (target = v_rej and r.status in (v_prog, v_rev))
+          or (r.status = v_rej and target = v_rev)
           or (r.status = v_rev and target = v_prog and exists (select 1 from tasks s where s.parent_id = r.id and not s.archived and s.step = 'release' and s.release ->> 'phase' = 'rejected'))) then
     return;
   end if;

@@ -3688,3 +3688,16 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .card-reqs-head { background: #F7F7FD; border-radius: 8px; padding: 4px; }
 /* «Запросы»: свёрнуто (по умолчанию) — без подложки, раскрыто — подложка */
 .card-reqs.folded .card-reqs-head { background: transparent; }
+/* B01 (2026-12-01): у апдейта — иконка приложения у названия, метка типа, готовая строка «Запросов» с «Готов» */
+.board .card .card-top { display: flex; align-items: flex-start; gap: 8px; }
+.card-app-ic { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: var(--surface-2); }
+.card-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.type-badge { display: inline-flex; align-items: center; padding: 2px 4px; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 16px; letter-spacing: -.05em; color: #fff; white-space: nowrap; }
+.type-badge.new_app { background: #4F00FF; }
+.type-badge.update { background: #00C4AA; }
+.card-req-main { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.card-req.done .card-req-main { opacity: .5; color: var(--text-2, var(--text)); }
+.card-req-ok { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border-radius: 999px; background: #42F7CB; color: var(--text-2, var(--text)); font-size: 10px; font-weight: 600; letter-spacing: -.02em; }
+.type-switch { margin-left: 0; }
+.type-switch .vs-item { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.type-switch .vs-item.on { background: var(--surface-3); color: var(--text); }

@@ -68,7 +68,7 @@ export function renderBoardView() {
       }, icon('plus', 16), h('span', { class: 'btn-label' }, 'Добавить')),
     ], team),
     // вид (доска / список), у ASO — «Мета / Тексты», и фильтры — одной строкой
-    filterBar([!team && viewSwitch(mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board'), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
+    filterBar([!team && viewSwitch(mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board'), !isProductTeam(team) && typeSwitch(), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
       isProductTeam(team) && productSwitch(() => { renderBoardView(); })]),
     h('div', { id: 'tasks', class: mode === 'list' ? 'view-body' : mode === 'cycle' ? 'board cy-board' : 'board' }));
   renderTasks();
@@ -265,7 +265,7 @@ function filterRest() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const appNow = appById(f.app);
 
-  const filterN = f.assignees.length + (f.overdue ? 1 : 0) + (f.open ? 1 : 0) + (f.archived ? 1 : 0) + optCount + (f.app ? 1 : 0);
+  const filterN = f.assignees.length + f.depts.length + (f.overdue ? 1 : 0) + (f.open ? 1 : 0) + (f.archived ? 1 : 0) + optCount + (f.app ? 1 : 0);
   const canLanes = S.route.mode === 'board' && isStaff();
   const laneOpts = canLanes && [
     [false, 'Без группировки', 'columns'],
@@ -281,6 +281,8 @@ function filterRest() {
       ...people.map(p => chk(p.name, f.assignees.includes(p.id), () => set('assignees', toggleIn(f.assignees, p.id)), avatar(p, 'sm'))),
       chk('Без исполнителя', f.assignees.includes(NO_DEPT), () => set('assignees', toggleIn(f.assignees, NO_DEPT))),
     ] : []);
+    group('Позиция', hasDepts ? activeDepts().map(d => chk(d.name, f.depts.includes(d.id), () => set('depts', toggleIn(f.depts, d.id)),
+      h('span', { class: 'dot', style: { background: d.color } }))) : []);
     group('Приложение', apps.length ? [
       { label: appNow ? appNow.name + ' · сменить' : 'Все приложения', icon: 'app', action: () => setTimeout(() => menu(anchor, [{ title: 'Приложение' },
         { label: 'Все приложения', icon: appNow ? null : 'check', action: () => set('app', '') },
@@ -303,8 +305,8 @@ function filterRest() {
     label, icon: S.lanes === v || (!S.lanes && v === false) ? 'check' : 'blank',
     action: () => { S.lanes = v; renderTasks(); drawFilterRest(); },
   }))]);
+  void depts; // ряд пинов позиций убран (макет B01) — позиции в «Фильтрах»
   return [
-    depts,
     h('span', { class: 'spacer' }),
     h('div', { class: 'row fb-tools' },
     h('button', { class: 'fchip' + (filterN ? ' on' : ''), onclick: e => { e.stopPropagation(); filtersMenu(e.currentTarget); } },
@@ -380,6 +382,8 @@ export function filterTasks(opts = {}) {
   return S.board.tasks.filter(t => {
     // этап «в плане» на доске не стоит — сюда он попадает, только когда открыт по ссылке из запроса
     if (t.num === 0) return false;
+    // «Все задачи · New Apps · Update» (макет B01)
+    if (f.ptype && reqTypeOf(t) !== f.ptype) return false;
     // Product Team — продуктовая работа: запросы New App, апдейты и реджекты юнита (не этапы); переключатель «Все / Новые / Апдейты / Реджекты»
     if (product) {
       // запрос на бэкенд от разработчика — тоже работа PM: в Product Team (во «Все»)
@@ -672,6 +676,21 @@ const boardEnv = () => ({
 
 // сколько висит (Jackson, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа; «· 3 д», «· сегодня»
 const agoDays = iso => { const t = Date.parse(iso || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' д' : ''; };
+/** Тип задачи для «Все задачи · New Apps · Update»: у запроса — его тип, у этапов и частей — по названию «App - [New App] …». */
+export function reqTypeOf(t) {
+  if (t.kind === 'request') return t.requestType === 'new_app' ? 'new_app' : t.requestType === 'update' ? 'update' : '';
+  const s = String(t.title || '');
+  return /\[New App/i.test(s) ? 'new_app' : /\[Update #/i.test(s) ? 'update' : '';
+}
+function typeSwitch() {
+  const f = S.filters;
+  const item = (v, label, ic) => h('button', { class: 'vs-item' + ((f.ptype || '') === v ? ' on' : ''), onclick: () => { f.ptype = v; renderTasks(); drawTypeSwitch(); } }, icon(ic, 14), label);
+  return h('nav', { class: 'view-switch type-switch', 'aria-label': 'Тип задач' },
+    item('', 'Все задачи', 'board'), item('new_app', 'New Apps', 'list'), item('update', 'Update', 'rocket'));
+}
+function drawTypeSwitch() { const el = document.querySelector('.type-switch'); if (el) el.replaceWith(typeSwitch()); }
+const TYPE_BADGE = { new_app: 'New App', update: 'Update' };
+
 /**
  * «Запросы (N/M)» на карточке (макет B01): тексты, аккаунт, бэкенд — сколько висит и кто делает; по умолчанию свёрнуто, раскрытие запоминается на вкладку.
  * Строка — только у запрошенного: тексты, если есть этап текстов; аккаунт — по заявке; бэкенд — по запросу.
@@ -696,7 +715,9 @@ function requestsBlock(t) {
   } },
     icon('checklist', 16), h('span', null, `Запросы (${doneN}/${rows.length})`), h('span', { class: 'spacer' }), icon('chevron', 14));
   const list = h('div', { class: 'card-reqs-list' }, rows.map(r => h('div', { class: 'card-req' + (r.done ? ' done' : '') },
-    icon(r.ic, 13), h('span', null, r.name + ' · ' + (r.done ? 'готово' : agoDays(r.at) || 'не начаты')), h('span', { class: 'spacer' }),
+    h('span', { class: 'card-req-main' }, icon(r.ic, 13), h('span', null, r.done ? r.name : r.name + ' · ' + (agoDays(r.at) || 'не начаты'))),
+    r.done && h('span', { class: 'card-req-ok' }, 'Готов'),
+    h('span', { class: 'spacer' }),
     r.who ? avatar(personById(r.who), 'sm') : h('span'))));
   fill(box, head, list);
   return box;
@@ -723,6 +744,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
       : h('span', { class: 'uc-icon xs', style: { background: reqApp.color || 'var(--muted)' }, 'aria-hidden': 'true' }, reqApp.name.slice(0, 1).toUpperCase()),
     h('span', null, reqApp.name));
   const B = env.builtins;
+  const ptype = reqTypeOf(t);
   const fields = env.fields;
   const chips = [
     show.pos && !B.department.hidden && !inLane && deptChip(t.departmentId),
@@ -762,20 +784,26 @@ export function taskCard(t, inLane, env = boardEnv()) {
       class: 'icon-btn sm card-more', title: 'Что показывать на карточках · действия — правый клик',
       onclick: e => { e.stopPropagation(); cardViewMenu(e.currentTarget, t, env); },
     }, icon('more'))),
-  h('div', { class: 'card-top' }, h('div', { class: 'card-title', title: t.title }, cardTitle(t.title))),
+  // у апдейта — иконка приложения слева от названия (макет B01)
+  h('div', { class: 'card-top' },
+    ptype === 'update' && reqApp && reqApp.iconUrl && h('img', { class: 'card-app-ic', src: reqApp.iconUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }),
+    h('div', { class: 'card-title', title: t.title }, cardTitle(t.title))),
   // тема запроса — уже в названии «App - [Update #3: тема] - Design», второй строкой не повторяем
   // этап разработки: технические метки — аккаунт в сторе (у New App) и бэкенд
   // доработка по багам QA: на карточке видно, что это возврат с баг-репортом, а не новая задача
   (() => { const b = (t.bugs || []).filter(x => !x.closedAt && !x.fixedAt).pop(); return b && !done && h('div', { class: 'card-bug' }, icon('alert', 12), `Баг-репорт №${b.n}`); })(),
   reqAppLine,
   // вторая строка, как в макете: «откуда · состояние» — запрос CEO у этапа, «Запрос · 0 из 7» у самого запроса
-  show.sub && ((t.parent && !(t.title || '').startsWith(t.parent.title)) || TASK_KINDS[t.kind] || waits.length > 0) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
+  // метка типа «New App» / «Update» — перед «В работе: …» (макет B01)
+  (TYPE_BADGE[ptype] || (show.sub && ((t.parent && !(t.title || '').startsWith(t.parent.title)) || TASK_KINDS[t.kind] || waits.length > 0))) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
+    TYPE_BADGE[ptype] && h('span', { class: 'type-badge ' + ptype }, TYPE_BADGE[ptype]),
+    show.sub && h('span', { class: 'card-sub-text' },
     // родитель — если его ещё не видно в названии (этап «App - [Update #3] - Design» уже начинается с запроса)
     // у запроса — только «В работе: …» (макет B01); без текущих этапов — «Запрос · N из M»
     [t.parent && !(t.title || '').startsWith(t.parent.title) && t.parent.title, !t.parent && TASK_KINDS[t.kind] && !nowText && TASK_KINDS[t.kind].short + (t.tree ? ` · ${t.tree.done} из ${t.tree.total}` : ''),
       nowText && h('span', { class: 'card-now', title: 'Этапы в работе: ' + nowSteps.join(', ') }, nowText),
       waits.length > 0 && h('span', { title: 'Этап ждёт: ' + waits.join(', ') }, 'ждёт')].filter(Boolean)
-      .flatMap((x, i) => (i ? [' · ', x] : [x]))),
+      .flatMap((x, i) => (i ? [' · ', x] : [x])))),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
   h('div', { class: 'card-foot' },
     due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),

@@ -1064,6 +1064,24 @@ test('удалить тестовые данные: демо-юнит, демо-
   assert.equal(await left('select 1 from people where id in ($1, $2)', [pm.id, ceo.id]), 2);
 });
 
+test('колонка «Реджект»: запрос с реджектом Apple стоит в ней, отправили снова — «В ревью»', async () => {
+  const api = await setup();
+  const { ceo, pm, gold } = await studio(api);
+  const { request } = await api.as(ceo, () => api('createApp', { name: 'Rej', unitId: gold.id }));
+  const by = Object.fromEntries((await api.as(pm, () => api('decomposeRequest', { taskId: request.id }))).map(t => [t.step, t]));
+  await api.pg.query(`update units set settings = jsonb_set(settings, '{columns}', (settings -> 'columns') || '[{"id":"reject","name":"Реджект","kind":"progress","color":""}]'::jsonb) where id = $1`, [gold.id]);
+  const status = async () => (await api.pg.query('select status from tasks where id = $1', [request.id])).rows[0].status;
+  assert.equal(await status(), 'in_progress');
+  await api.pg.query("select set_config('app.system', 'on', false)");
+  await api.pg.query(`update tasks set release = '{"phase":"submitted"}' where id = $1`, [by.release.id]);
+  assert.equal(await status(), 'review');
+  await api.pg.query(`update tasks set release = '{"phase":"rejected"}' where id = $1`, [by.release.id]);
+  assert.equal(await status(), 'reject');
+  await api.pg.query(`update tasks set release = '{"phase":"submitted"}' where id = $1`, [by.release.id]);
+  assert.equal(await status(), 'review');
+  await api.pg.query("select set_config('app.system', 'off', false)");
+});
+
 test('этап в плане открывается, если зависимость ушла в архив или удалена; в плане его не раздать и не продублировать', async () => {
   const api = await setup();
   const { ceo, pm, gold } = await studio(api);
