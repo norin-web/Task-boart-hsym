@@ -674,9 +674,18 @@ const ACCOUNT_CHIP = { none: ['Аккаунта нет', 'no'], pending: ['Ак�
 const TEXTS_CHIP = { none: ['Текстов нет', 'no'], done: ['Тексты есть', 'ok'] };
 // off — «Бэкенд не нужен»: метки нет
 const BACKEND_CHIP = { '': ['Бэкенд не запрошен', 'no'], open: ['Бэкенд запрошен', 'wait'], done: ['Бэкенд есть', 'ok'] };
+// сколько висит (Jackson, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа; «· 3 д», «· сегодня»
+const agoDays = iso => { const t = Date.parse(iso || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' д' : ''; };
+// со счётчиком дней — короткое имя (цвет и так говорит «запрошен»), полное — в подсказке
+const SHORT = { 'Аккаунт запрошен': 'Аккаунт', 'Бэкенд запрошен': 'Бэкенд' };
 function techChips(f) {
-  const chip = (def, ic) => def && h('span', { class: 'tech-chip ' + def[1], title: def[0] }, icon(ic, 13), h('span', null, def[0]));
-  const list = [chip(ACCOUNT_CHIP[f.account], 'lock'), chip(TEXTS_CHIP[f.texts], 'edit'), chip(BACKEND_CHIP[f.backend || ''], 'code')].filter(Boolean);
+  const chip = (def, ic, at) => {
+    if (!def) return null;
+    const ago = at && def[1] !== 'ok' ? agoDays(at) : '';
+    return h('span', { class: 'tech-chip ' + def[1], title: def[0] + (ago ? ' · висит ' + ago : '') },
+      icon(ic, 13), h('span', null, ago ? (SHORT[def[0]] || def[0]) + ' · ' + ago : def[0]));
+  };
+  const list = [chip(ACCOUNT_CHIP[f.account], 'lock', f.accountAt), chip(TEXTS_CHIP[f.texts], 'edit', f.textsAt), chip(BACKEND_CHIP[f.backend || ''], 'code', f.backendAt)].filter(Boolean);
   return list.length ? h('div', { class: 'card-tech' }, list) : null; // нет меток — нет и пустого ряда
 }
 

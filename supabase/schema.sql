@@ -3825,14 +3825,20 @@ begin
       when acc.n = 0 then 'none' when acc.done > 0 then 'done' else 'pending' end,
     'texts', case when tx.n = 0 then '' when tx.open > 0 then 'none' else 'done' end,
     'backend', case when be.n = 0 then case when st.backend_need = 'no' then 'off' else '' end
-      when be.open > 0 then 'open' else 'done' end)
+      when be.open > 0 then 'open' else 'done' end,
+    -- с какого момента висит (метки «· N д» на карточке, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания,
+    -- тексты — с начала этапа «Тексты»
+    'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''))
     from st
     left join tasks r on r.id = st.parent_id
-    cross join lateral (select count(*) n, count(*) filter (where task_done(a.id)) done from tasks a
+    cross join lateral (select count(*) n, count(*) filter (where task_done(a.id)) done,
+                               min(a.created_at) filter (where not task_done(a.id)) at from tasks a
                          where a.parent_id = st.parent_id and a.kind = 'stage' and a.step = 'account' and not a.archived) acc
-    cross join lateral (select count(*) n, count(*) filter (where not task_done(x.id)) open from tasks x
+    cross join lateral (select count(*) n, count(*) filter (where not task_done(x.id)) open,
+                               min(nullif(x.started_at, '')) filter (where not task_done(x.id)) at from tasks x
                          where x.parent_id = st.parent_id and x.kind = 'stage' and x.step = 'meta' and not x.archived) tx
-    cross join lateral (select count(*) n, count(*) filter (where not task_done(b.id)) open from tasks b
+    cross join lateral (select count(*) n, count(*) filter (where not task_done(b.id)) open,
+                               min(b.created_at) filter (where not task_done(b.id)) at from tasks b
                          where b.parent_id = st.id and b.step = 'backend' and not b.archived) be;
 end $$;
 revoke execute on function dev_stage_flags(text[]) from public, anon;

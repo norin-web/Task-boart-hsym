@@ -1362,11 +1362,15 @@ test('метки этапа разработки: аккаунт (New App), те
   await finish(api, lead, pm, by.design.id);
   const flagsOf = async who => (await api.as(who, () => api('getMyBoard', { personId: who.id, today: '2026-11-24' }))).tasks.find(t => t.id === by.ios.id).flags;
   const onBoard = async () => (await api.as(pm, () => api('getBoard', { unitId: gold.id }))).tasks.find(t => t.id === by.ios.id).flags;
-  assert.deepEqual(await flagsOf(ios), { account: 'none', texts: 'none', backend: '' });
-  assert.deepEqual(await onBoard(), { account: 'none', texts: 'none', backend: '' });
+  const pick = f => ({ account: f.account, texts: f.texts, backend: f.backend });
+  assert.deepEqual(pick(await flagsOf(ios)), { account: 'none', texts: 'none', backend: '' });
+  assert.deepEqual(pick(await onBoard()), { account: 'none', texts: 'none', backend: '' });
   await api.as(ios, () => api('requestAccount', { taskId: by.ios.id, comment: '' }));
   await api.as(ios, () => api('requestBackend', { taskId: by.ios.id, text: 'Подписки' }));
-  assert.deepEqual(await flagsOf(ios), { account: 'pending', texts: 'none', backend: 'open' });
+  const fl = await flagsOf(ios);
+  assert.deepEqual(pick(fl), { account: 'pending', texts: 'none', backend: 'open' });
+  // с какого момента висят заявка на аккаунт и запрос бэкенда — для «· N д» на метке
+  assert.ok(fl.accountAt && fl.backendAt && !Number.isNaN(Date.parse(fl.accountAt)) && !Number.isNaN(Date.parse(fl.backendAt)));
   // напрямую функцию меток вызывает и тот, кто этап не видит (QA) — получает пусто: проверка видимости в базе
   const raw = who => api.as(who, async () => (await api.pg.query('select * from dev_stage_flags($1::text[])', [[by.ios.id]])).rows);
   assert.deepEqual(await raw(qa), []); // этап ему не виден — меток нет
