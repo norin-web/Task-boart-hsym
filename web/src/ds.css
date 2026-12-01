@@ -3793,3 +3793,6 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
   .acc-dlg-name, .acc-dlg-sub > span:last-child { white-space: normal; }
   .acc-dlg-head > .acc-pill { margin-left: 56px; }
 }
+/* «не проверено»: справа ещё ручная отметка «Проверено» */
+.sc-unchecked .sc-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+@media (max-width: 720px) { .sc-unchecked .sc-row { grid-template-columns: minmax(0, 1fr) auto auto; } .sc-unchecked .sc-row .sc-unit { display: none; } }

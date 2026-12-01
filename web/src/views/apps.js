@@ -1473,6 +1473,9 @@ export async function runStoreCheck(apps, onStep) {
   if (items.length) await send('saveStoreCheck', { items });
   return { total: list.length, gone: items.filter(x => !x.ok).length, failed: list.length - items.length };
 }
+/** Раскрыт ли список «не проверено» (переживает перерисовку блока после ручной отметки). */
+const UC_OPEN = { on: false };
+
 /**
  * Блок «Проверка App Store»: когда проверяли, сколько открывается, «Обновить»; ниже — приложения, которых нет в сторе
  * (возможно, удалены или сняты с продажи). Страница «Приложения» и дашборд CEO.
@@ -1484,9 +1487,12 @@ export function storeCheckBlock(apps, reload, { compact = false } = {}) {
   const uncheckedList = withLink.filter(a => a.storeOk == null);
   const unchecked = uncheckedList.length;
   // «не проверено N» — кнопка: список с причиной (очередь не дошла / ссылка без номера приложения)
-  const ucBox = h('div', { class: 'sc-gone sc-unchecked', hidden: true });
-  const ucBtn = unchecked > 0 && h('button', { class: 'link-btn sc-uc-btn', 'aria-expanded': 'false', onclick: () => {
+  // раскрытый список не сворачивается после ручной отметки (блок перерисовывается) — можно отмечать подряд
+  const ucOpen = unchecked > 0 && UC_OPEN.on;
+  const ucBox = h('div', { class: 'sc-gone sc-unchecked', hidden: !ucOpen }, ucOpen && uncheckedRows(uncheckedList, reload));
+  const ucBtn = unchecked > 0 && h('button', { class: 'link-btn sc-uc-btn', 'aria-expanded': String(ucOpen), onclick: () => {
     const open = ucBox.hidden;
+    UC_OPEN.on = open;
     ucBox.hidden = !open;
     ucBtn.setAttribute('aria-expanded', String(open));
     if (open) fill(ucBox, uncheckedRows(uncheckedList, reload));
@@ -1547,7 +1553,18 @@ const uncheckedRows = (list, reload) => list.map(a => {
       h('span', { class: 'ap-names' }, h('b', null, a.name),
         h('small', { class: noId ? 'sc-why bad' : 'muted' }, noId ? 'В ссылке нет номера приложения (id…) — автопроверка её пропускает. Исправьте ссылку в карточке' : 'Ещё не дошла очередь автопроверки (по 1 ссылке раз в 2 минуты)'))),
     h('span', { class: 'muted sc-unit' }, (unitById(a.unitId) || {}).name || ''),
-    h('a', { class: 'btn ghost sm', href: safeUrl(appStoreUrl(a)), target: '_blank', rel: 'noopener', title: appStoreUrl(a) }, 'Открыть ссылку', icon('arrowUpRight', 13)));
+    h('a', { class: 'btn ghost sm', href: safeUrl(appStoreUrl(a)), target: '_blank', rel: 'noopener', title: appStoreUrl(a) }, 'Открыть ссылку', icon('arrowUpRight', 13)),
+    // ручная отметка: открыл ссылку сам, приложение открывается — больше не висит в «не проверено» (до следующего круга автопроверки)
+    seesApps() && h('button', { class: 'btn sm sc-mark', title: 'Ссылка открывается в App Store — отметить проверенным', onclick: async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const r = await send('saveStoreCheck', { items: [{ id: a.id, ok: true }] });
+        if (!r || !r.saved) throw new Error('Недостаточно прав для этого действия');
+        a.storeOk = true; a.storeCheckedAt = r.at;
+        toast(`«${a.name}» отмечено: открывается в App Store`);
+        reload();
+      } catch (err) { b.disabled = false; showErr(err); }
+    } }, icon('check', 13), 'Проверено'));
 });
 
 /** «Требует внимания» в проверке App Store — сворачивается заголовком, состояние запоминается. */
