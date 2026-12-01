@@ -3617,3 +3617,17 @@ body.sb-collapsed #sidebar .unit-badge { margin: 0 auto; }
 #sidebar .nav-section { border-top: 1px solid var(--sidebar-border, #2A3050); margin-top: 8px; padding-top: 16px; height: auto; }
 #sidebar .nav-units { border-bottom: 1px solid var(--sidebar-border, #2A3050); padding-bottom: 12px; margin-bottom: 4px; }
 #sidebar .nav-section > span { font-weight: 700; }
+
+/* 2026-12-01 Карточка задачи — по образцу владельца (карточка Jira), светлая тема: описание обычным текстом, разделы одного веса
+   с ровными отступами, этапы — таблица в тонкой рамке, справа — белый блок свойств с рамкой. */
+.panel-main .block { margin-top: 24px; }
+.panel-main .block-title { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; margin-bottom: 8px; }
+.desc-view { background: transparent; padding: 4px 8px; margin: 0 -8px; border-radius: 6px; line-height: 22px; }
+.desc-view:hover { background: var(--surface-2); }
+.flow-block { border: 0; background: transparent; padding: 0; }
+.flow-block .rq-stages { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.flow-block .rq-stage { border-radius: 0; padding: 0 12px; min-height: 38px; }
+.flow-block .rq-stage + .rq-stage { border-top: 1px solid var(--border); }
+.flow-block .rq-stage.current { background: var(--surface-2); }
+.panel-side { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 10px; }
+@media (max-width: 900px) { .panel-side { box-shadow: none; border-radius: 0; } }
