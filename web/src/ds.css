@@ -3635,3 +3635,26 @@ body.sb-collapsed #sidebar .unit-badge { margin: 0 auto; }
 html, body { overscroll-behavior: none; }
 body:not(.login-page) { height: 100vh; overflow: hidden; }
 #main, #main *, #sidebar, #sidebar * { overscroll-behavior: contain; }
+
+/* 2026-12-01 Доска задач — по макету Paper «B01 · Доска юнита · квадратный» (TaskManager - Design, Dashboard) */
+.view-switch { padding: 3px; gap: 2px; border-radius: 8px; background: var(--surface); }
+.view-switch .vs-item { height: 30px; padding: 0 12px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+.fchip { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; }
+.filterbar .btn { border-radius: 6px; }
+.board .col { flex: 0 0 224px; min-width: 224px; background: rgba(236, 238, 242, .7); box-shadow: inset 0 0 0 1px var(--border); border-radius: 12px; padding: 10px 8px 8px; gap: 8px; }
+.board .col-head { height: 28px; padding: 0 2px 0 4px; gap: 6px; }
+.board .col-head .col-name { font-size: 13px; font-weight: 600; line-height: 20px; color: var(--text); }
+.board .col-head .col-count { margin-left: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.board .col-head .spacer { flex: 1; }
+.board .card { position: relative; overflow: clip; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); padding: 12px 12px 12px 14px; gap: 8px; }
+.board .card.prio::before { display: block; content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 2px 2px 0; background: var(--prio); }
+.card-head { display: flex; align-items: center; gap: 6px; height: 16px; }
+.card-head .card-key { font-size: 12px; font-weight: 600; line-height: 16px; color: var(--muted); }
+.card-head .card-more { margin: 0; }
+.board .card .card-title { font-size: 14px; font-weight: 600; line-height: 20px; letter-spacing: -.01em; }
+.board .card .dept-chip, .board .card .chip { height: 22px; padding: 0 6px; border-radius: 4px; background: var(--surface-3); color: var(--text-2, var(--text)); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; }
+.board .card .avatar.sm { width: 24px; height: 24px; }
+.cy-board .cy-col { flex: 0 0 260px; min-width: 260px; }
+.cy-board .cy-col.empty { flex: 0 0 180px; min-width: 180px; }
+.board .col-head .icon-btn { width: 22px; height: 22px; border-radius: 4px; padding: 0; }
+.board .col-head .col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

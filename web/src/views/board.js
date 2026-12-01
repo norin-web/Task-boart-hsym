@@ -730,15 +730,18 @@ export function taskCard(t, inLane, env = boardEnv()) {
     onkeydown: e => { if (e.key === 'Enter' && !t._temp) env.open(t); },
     oncontextmenu: e => { if (t._temp || !env.actions) return; e.preventDefault(); env.actions({ x: e.clientX, y: e.clientY }, t); },
   },
-  // Ключ задачи на доске не показываем — он в открытой карточке
-  h('div', { class: 'card-top' },
-    h('div', { class: 'card-title', title: t.title }, cardTitle(t.title)),
+  // макет «B01 · Доска юнита» (2026-12-01): сверху ключ и приоритет, ниже название; слева полоса цвета приоритета
+  h('div', { class: 'card-head' },
+    show.key && !t._temp ? h('span', { class: 'card-key', title: 'Ключ задачи' }, env.key(t)) : h('span'),
+    h('span', { class: 'spacer' }),
     missing.length > 0 && h('span', { class: 'warn-ic', title: 'Для следующей колонки заполните: ' + missing.map(f => f.name).join(', ') }, icon('alert', 13)),
     t.archived && h('span', { class: 'badge' }, 'архив'),
     !t._temp && h('button', {
       class: 'icon-btn sm card-more', title: 'Что показывать на карточках · действия — правый клик',
       onclick: e => { e.stopPropagation(); cardViewMenu(e.currentTarget, t, env); },
-    }, icon('more'))),
+    }, icon('more')),
+    prioEl),
+  h('div', { class: 'card-top' }, h('div', { class: 'card-title', title: t.title }, cardTitle(t.title))),
   // тема запроса — уже в названии «App - [Update #3: тема] - Design», второй строкой не повторяем
   // этап разработки: технические метки — аккаунт в сторе (у New App) и бэкенд
   !done && t.flags && techChips(t.flags),
@@ -754,8 +757,6 @@ export function taskCard(t, inLane, env = boardEnv()) {
       .flatMap((x, i) => (i ? [' · ', x] : [x]))),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
   h('div', { class: 'card-foot' },
-    // ключ — внизу слева, как в Jira
-    show.key && !t._temp && h('span', { class: 'card-key', title: 'Ключ задачи' }, env.key(t)),
     chips,
     show.checklist && cl.length > 0 && h('span', { class: 'meta-ic' + (clDone === cl.length ? ' done' : ''), title: 'Чеклист' }, clDone + '/' + cl.length),
     show.checklist && t.tree && !TASK_KINDS[t.kind] && h('span', { class: 'meta-ic tree-ic' + (t.tree.done === t.tree.total ? ' done' : t.tree.overdue ? ' late' : ''),
@@ -766,7 +767,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
       class: 'meta-ic card-link', href: safeUrl(t.links[f.id]), target: '_blank', rel: 'noopener noreferrer', title: f.name,
       onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation(),
     }, icon(f.kind === 'link' ? 'link' : f.kind, 13))),
-    h('span', { class: 'spacer' }), prioEl, person && avatar(person, 'sm')),
+    h('span', { class: 'spacer' }), person && avatar(person, 'sm')),
   env.extra && env.extra(t));
 }
 
