@@ -3631,3 +3631,7 @@ body.sb-collapsed #sidebar .unit-badge { margin: 0 auto; }
 .flow-block .rq-stage.current { background: var(--surface-2); }
 .panel-side { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 10px; }
 @media (max-width: 900px) { .panel-side { box-shadow: none; border-radius: 0; } }
+/* каркас неподвижен: «резиновый» отскок macOS и докрутка списков не двигают страницу с сайдбаром (2026-12-01) */
+html, body { overscroll-behavior: none; }
+body:not(.login-page) { height: 100vh; overflow: hidden; }
+#main, #main *, #sidebar, #sidebar * { overscroll-behavior: contain; }
