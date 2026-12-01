@@ -24,83 +24,53 @@ import { onRemote } from '../live.js';
 function unitStats() {
   if (S.board.summary) return S.board.summary;
   const today = todayStr();
-  const byStatus = {}, byAssignee = {}, byStatusInfo = {};
+  const byStatus = {}, byAssignee = {};
   let open = 0, late = 0;
   for (const t of S.board.tasks) {
-    if (t.archived || t.num === 0) continue;
+    if (t.archived) continue;
     byStatus[t.status] = (byStatus[t.status] || 0) + 1;
-    const si = byStatusInfo[t.status] || (byStatusInfo[t.status] = { late: 0, people: {} });
-    if (t.assigneeId) si.people[t.assigneeId] = (si.people[t.assigneeId] || 0) + 1;
     if (taskDone(t)) continue;
     open++;
     const isLate = !!t.dueDate && t.dueDate < today;
-    if (isLate) { late++; si.late++; }
+    if (isLate) late++;
     if (t.assigneeId) {
       const a = byAssignee[t.assigneeId] || (byAssignee[t.assigneeId] = { open: 0, late: 0 });
       a.open++;
       if (isLate) a.late++;
     }
   }
-  return { byStatus, byAssignee, byStatusInfo, open, late };
+  return { byStatus, byAssignee, open, late };
 }
 
-/** У юнита MVP обзор — с полным циклом задач (решение владельца 2026-12-01: только MVP). */
+/** У юнита MVP обзор — доска по циклу приложений (решение владельца 2026-12-01: только MVP). */
 const fullCycle = u => String(u.key || '').toUpperCase() === 'MVP';
 
-/**
- * «Цикл задач» (обзор MVP): все колонки доски юнита по порядку — полоса долей, номер шага, сколько задач, просрочено, кто там.
- * Клик по плитке — список задач колонки здесь же (со страницы не уводит), из списка — карточка задачи.
- */
-function cycleBlock(u, open) {
-  const { byStatus, byStatusInfo = {} } = unitStats();
-  const cols = columns();
-  const total = cols.reduce((n, c) => n + (byStatus[c.id] || 0), 0);
-  const tile = (c, i) => {
-    const n = byStatus[c.id] || 0;
-    const info = byStatusInfo[c.id] || { late: 0, people: {} };
-    const done = c.kind === 'done';
-    // у «Готово» людей не показываем — там все, кто когда-либо закрывал задачи
-    const who = done ? [] : Object.entries(info.people).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => personById(id)).filter(Boolean);
-    return h('button', { class: 'cs cycle-tile' + (n ? '' : ' empty'), disabled: !n, title: n ? c.name + ' — показать задачи' : c.name,
-      onclick: () => openColumnList(u, c) },
-      h('div', { class: 'cs-label' }, h('span', { class: 'cycle-step' }, i + 1), h('span', { class: 'cycle-dot', style: { background: colColor(c) } }), h('span', { class: 'cycle-name' }, c.name)),
-      h('div', { class: 'cs-n' }, n),
-      h('div', { class: 'cs-sub cycle-sub' }, who.length > 0 && h('span', { class: 'cycle-who' }, who.map(p => avatar(p, 'sm')))),
-      // место под «просрочено» есть у каждой плитки — с просрочкой и без высота одна
-      h('div', { class: 'cycle-late' }, info.late > 0 ? 'просрочено ' + info.late : ''));
-  };
-  return h('section', { class: 'cycle-block' },
-    h('div', { class: 'section-head' }, h('h2', null, 'Цикл задач', h('span', { class: 'muted sec-n' }, `${open} открыто`))),
-    cols.length
-      ? [total > 0 && h('div', { class: 'col-sum-bar cycle-bar', 'aria-hidden': 'true' }, cols.filter(c => byStatus[c.id]).map(c => h('span', { style: { flex: byStatus[c.id], background: colColor(c) } }))),
-        h('div', { class: 'cycle-grid' }, cols.map(tile))]
-      : emptyBlock('Колонок нет', { ic: 'list' }));
-}
-
-/** Задачи одной колонки доски юнита — окном поверх обзора; клик — карточка задачи. */
-async function openColumnList(u, c) {
-  const body = h('div', { class: 'rm-list' }, skeleton());
-  const close = modal({ title: c.name, cls: 'dlg rm-list-dlg', body });
-  let rows;
-  try {
-    const d = await call('getBoard', { unitId: u.id, today: todayStr() });
-    rows = d.tasks.filter(t => t.status === c.id && !t.archived && t.num !== 0);
-  } catch (e) { close(); return showErr(e); }
-  const today = todayStr();
-  const key = t => (t.num ? u.key + '-' + t.num : '');
-  rows.sort((a, b) => String(a.dueDate || '9').localeCompare(String(b.dueDate || '9')) || b.num - a.num);
-  fill(body, rows.length ? rows.map(t => {
-    const late = c.kind !== 'done' && t.dueDate && t.dueDate < today;
-    return h('button', { class: 'rm-list-row', onclick: () => { close(); peekTask(u.id, t.id); } },
-      h('span', { class: 'muted cycle-key' }, key(t)),
-      h('span', { class: 'rm-list-main' }, h('b', null, t.title),
-        t.dueDate && h('small', { class: late ? 'danger-text' : 'muted' }, (late ? 'просрочено · срок ' : 'срок ') + t.dueDate.split('-').reverse().join('.'))),
-      t.assigneeId ? avatar(personById(t.assigneeId), 'sm') : h('span'));
-  }) : emptyBlock('В колонке пусто', { ic: 'list' }));
+/** Обзор MVP: под вкладками — только доска цикла (cycle.js), без цифр и блоков обычного обзора. */
+function renderCyclePage(u) {
+  const key = 'overview:' + u.id;
+  const board = h('div', { class: 'board cy-board' }, h('div', { class: 'cy-loading' }, skeleton()));
+  const actions = h('div', { class: 'row', style: { gap: '8px' } },
+    isSuper() && h('button', { class: 'btn', onclick: () => openNewAppTask(load, u.id) }, icon('plus', 15), h('span', { class: 'btn-label' }, 'Новая задача')),
+    isSuper() && h('button', { class: 'btn primary', onclick: () => openCreateApp(load, u.id) }, icon('plus', 15), h('span', { class: 'btn-label' }, 'Новое приложение')));
+  fill($('#main'), ...unitHeader('overview', [actions]), board);
+  async function load() {
+    try {
+      await swr('cycle:' + u.id, () => Promise.all([call('listApps', { unitId: u.id }), call('listIdeas', {}).catch(() => [])]),
+        ([apps, ideas]) => {
+          if (currentView() !== key) return;
+          S.apps = [...S.apps.filter(a => a.unitId !== u.id), ...apps.map(({ requests, active, ...a }) => a)];
+          import('./cycle.js').then(m => m.renderCycleBoard(board, { apps, ideas: ideas.filter(i => i.unitId === u.id) }));
+        }, { still: () => currentView() === key });
+    } catch (e) { showErr(e); }
+  }
+  S.cycleReload = load;
+  load();
+  onRemote(d => { if (!d.units.length || d.units.includes(u.id)) load(); }, () => currentView() === key);
 }
 
 export async function renderUnitPage() {
   const u = S.board.unit;
+  if (fullCycle(u) && ((me() || {}).access) !== 'rm') return renderCyclePage(u);
   const key = 'overview:' + u.id;
   const page = h('div', { class: 'page unit-page' }, skeleton());
   const actions = h('div', { class: 'row', style: { gap: '8px' } });
@@ -167,11 +137,9 @@ export async function renderUnitPage() {
         stat(apps.filter(a => a.active > 0).length, 'В работе', 'apps', '', sparkline(openSeries(apps.flatMap(a => a.requests))), 'working'),
         // «Открытых задач» убрали: считала каждый этап, а список сворачивает этапы в запрос — цифры не сходились
         stat(late, 'Просрочено', 'list', late ? 'danger' : '', sparkline(Array(14).fill(late)), 'late')),
-      // MVP: полный цикл задач по колонкам доски — сразу под цифрами, на всю ширину (короткая сводка колонок справа не нужна)
-      fullCycle(u) && cycleBlock(u, open),
       h('div', { class: 'home-grid' },
         h('div', { class: 'home-col' }, inProgress(ud, load, { brief: true }), appsBrief(u, apps, load), attention(ud, load, { two: true })),
-        h('div', { class: 'home-col' }, !fullCycle(u) && tasksByColumn(u, open), teamBrief(u), owner(u, load), recent(ud, load, { empty: 'За 30 дней статусы приложений юнита не менялись' }))));
+        h('div', { class: 'home-col' }, tasksByColumn(u, open), teamBrief(u), owner(u, load), recent(ud, load, { empty: 'За 30 дней статусы приложений юнита не менялись' }))));
   }
 
   load();

@@ -115,7 +115,8 @@ function unitItem(u, r) {
       // правый клик — меню юнита
       oncontextmenu: isStaff() ? e => { e.preventDefault(); unitMenu({ x: e.clientX, y: e.clientY }, u); } : null,
     },
-    h('span', { class: 'unit-dot', style: { background: u.color } }),
+    // значок юнита 24 (макет «Sitebar» 2026-12-01): цвет юнита и первая буква
+    h('span', { class: 'unit-dot unit-badge', style: { background: u.color }, 'aria-hidden': 'true' }, String(u.name || u.key || '').trim().slice(0, 1).toUpperCase()),
     h('span', { class: 'nav-label' }, u.name),
     h('span', { class: 'nav-abbr', 'aria-hidden': 'true' }, String(u.key || u.name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()),  // в свёрнутом сайдбаре (макет 05б): точка + две буквы
 

@@ -19,7 +19,7 @@
   --shadow-sm: none; --shadow: 0 1px 2px rgba(17,19,24,.06);
   --shadow-soft: 0 8px 24px rgba(17,19,24,.08); --shadow-lg: 0 20px 48px rgba(17,19,24,.16);
   --glass: rgba(255,255,255,.92); --scrim: rgba(17,19,24,.32);
-  --r-sm: 6px; --r: 10px; --r-lg: 16px; --r-xl: 20px; --r-card: 28px; --r-shell: 34px;
+  --r-sm: 6px; --r: 8px; --r-lg: 10px; --r-xl: 12px; --r-card: 12px; --r-shell: 14px; /* 2026-12-01: мягче, как в обычной CRM; сайдбар — свои (ниже) */
   --font: 'Montserrat Variable', Montserrat, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color-scheme: light;
 }
@@ -1766,21 +1766,20 @@ button.prefs-row { width: 100%; border: 0; border-radius: 0; background: none; c
 .sel-menu .sel-search { position: sticky; top: 0; z-index: 1; width: 100%; height: 36px; margin: 0 0 4px; border-radius: 10px; background: var(--surface); box-shadow: 0 -8px 0 var(--surface); }
 .sel-menu .sel-empty { padding: 8px 10px; }
 
-/* «Цикл задач» на обзоре юнита MVP: все колонки доски по порядку — число, просрочено, кто в колонке; без подсветки при наведении */
-.cycle-block { margin-bottom: 24px; }
-.cycle-bar { margin-bottom: 12px; }
-.cycle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.cycle-tile { font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; min-height: 112px;
-  grid-template-areas: 'label label' 'n sub' 'late late'; align-items: end; }
-.cycle-tile:disabled { cursor: default; }
-.cycle-tile .cs-label { display: flex; align-items: flex-start; gap: 6px; min-width: 0; align-self: start; }
-.cycle-step { font-size: 11px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.cycle-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px; }
-.cycle-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
-.cycle-tile.empty .cs-n { color: var(--muted); }
-.cycle-sub { display: flex; justify-content: flex-end; align-items: center; }
-.cycle-late { grid-area: late; font-size: 12px; line-height: 16px; min-height: 16px; font-weight: 600; color: var(--danger); white-space: nowrap; }
-.cycle-who { display: flex; }
-.cycle-who .avatar { box-shadow: 0 0 0 2px var(--surface); }
-.cycle-who .avatar + .avatar { margin-left: -6px; }
-.cycle-key { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 56px; }
+/* Обзор MVP — доска по циклу (cycle.js): колонки этапов, карточки приложений; спокойно, без подсветки при наведении */
+.cy-board { padding-left: 0; padding-right: 0; }
+.cy-col { flex: 0 0 248px; min-width: 248px; }
+.cy-col.empty .col-name { color: var(--muted); }
+.cy-card { font: inherit; color: inherit; text-align: left; width: 100%; gap: 6px; }
+.cy-idea { cursor: default; }
+.cy-app { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cy-title { font-size: 13px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cy-idea .cy-title { white-space: normal; }
+.cy-meta { font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cy-foot { display: flex; align-items: center; justify-content: space-between; }
+.cy-due { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cy-due.late { color: var(--danger); font-weight: 600; }
+.cy-more { width: 100%; }
+.cy-loading { flex: 1; }
+.cy-col.empty { flex: 0 0 160px; min-width: 160px; }
+.cy-col .col-list { overflow-y: auto; }
