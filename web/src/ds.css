@@ -3701,3 +3701,5 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .type-switch { margin-left: 0; }
 .type-switch .vs-item { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .type-switch .vs-item.on { background: var(--surface-3); color: var(--text); }
+/* колонки заполняют ширину доски (владелец, 2026-12-01): минимум 280, свободное место делится поровну; не влезают — прокрутка вбок */
+.board .col { flex: 1 1 280px; min-width: 280px; max-width: none; }
