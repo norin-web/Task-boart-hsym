@@ -113,12 +113,10 @@ function section(title, hint, sub, rows, line, actions, _limit = 0, below = fals
 
 
 /**
- * «Релизы в App Store» — последние вышедшие: сначала 2; «Показать ещё» раскрывает до 7;
- * дальше — «Вся история» (окно истории с фильтром «В сторе»).
+ * «Релизы в App Store» — последние вышедшие: 5 строк, больше — «Показать все · N» (окно истории вышедших), как во всех блоках дашборда.
  */
 function storeBlock(rows) {
   const box = h('section');
-  let open = false;
   const fmt = iso => (iso ? new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '');
   const row = x => h('button', { class: 'rm-row rm-live', title: x.n > 1 ? `С ${x.n}-й попытки` : 'С первой попытки', onclick: () => peekTask(x.unitId, x.taskId) },
     h('span', { class: 'rm-live-dot' }),
@@ -128,10 +126,9 @@ function storeBlock(rows) {
     h('div', { class: 'section-head' }, h('h2', null, 'Релизы в App Store'),
       h('button', { class: 'link-btn', onclick: () => openReleaseHistory({ result: 'live' }) }, 'История')),
     rows.length
-      ? h('div', { class: 'card-box att-list' }, rows.slice(0, open ? 7 : 2).map(row),
-        rows.length > 2 && h('div', { class: 'rm-more' },
-          h('button', { class: 'link-btn', onclick: () => { open = !open; draw(); } }, open ? 'Свернуть' : `Показать ещё ${Math.min(rows.length, 7) - 2}`),
-          open && rows.length > 7 && h('button', { class: 'link-btn', onclick: () => openReleaseHistory({ result: 'live' }) }, `Вся история · ${rows.length}`)))
+      ? h('div', { class: 'card-box att-list' }, rows.slice(0, 5).map(row),
+        rows.length > 5 && h('div', { class: 'rm-more' },
+          h('button', { class: 'link-btn', onclick: () => openReleaseHistory({ result: 'live' }) }, `Показать все · ${rows.length}`)))
       : emptyBlock('В стор пока ничего не выходило', { ic: 'app' }));
   draw();
   return box;

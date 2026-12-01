@@ -21,7 +21,6 @@ table.tasks td { height: 48px; border-bottom: 1px solid var(--border); font-size
 .tabs, .unit-tabs { border-bottom: 1px solid var(--border); gap: 24px; }
 /* ---------- Доска ---------- */
 .card { border: 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: none; padding: 12px 14px; }
-.card:hover { box-shadow: var(--shadow-soft); }
 .col-head { font-size: 13px; font-weight: 600; }
 /* ---------- Меню, окна, всплывающие ---------- */
 .menu, .mention-pop { border: 0; border-radius: var(--r-xl); background: var(--glass); backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2); box-shadow: var(--shadow-soft); padding: 6px; }
@@ -1045,7 +1044,6 @@ input.switch:focus-visible { outline: 2px solid var(--focus, var(--accent)); out
 .jr-text { flex: 1; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jr-text b { font-weight: 600; }
 .jr-task { color: var(--text); text-decoration: none; }
-.jr-task:hover { text-decoration: underline; }
 .jr-ref { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; color: var(--text); font: inherit; font-weight: 600; }
 button.jr-ref:hover { text-decoration: underline; }
 .jr-ref.gone { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
@@ -2877,7 +2875,7 @@ a.bug-title:hover { text-decoration: underline; }
 .shot-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 /* ---------- Редактор вопросов опросника ---------- */
 .dqe-list { display: grid; gap: 8px; }
-.dqe-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.dqe-row { display: grid; grid-template-columns: 14px 24px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .dqe-row .dq-n { padding-top: 9px; color: var(--muted); }
 .dqe-main { display: grid; gap: 6px; min-width: 0; }
 .dqe-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -2999,7 +2997,6 @@ a.bug-title:hover { text-decoration: underline; }
 
 /* Обзор юнита у RM: цифры кликабельны — список за цифрой */
 .unit-stats button.cs { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; transition: box-shadow .15s; }
-.unit-stats button.cs:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--border-strong); }
 .unit-stats button.cs:disabled { cursor: default; }
 .rm-list { display: flex; flex-direction: column; margin: 0 -8px; max-height: 60vh; overflow: auto; }
 .rm-list-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: none; border-radius: 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -3730,3 +3727,7 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .card-head.nokey { position: absolute; top: 6px; right: 6px; height: auto; z-index: 1; }
 .card-head.nokey > .spacer, .card-head.nokey > span:empty { display: none; }
 .card-head.nokey .card-more { position: static; }
+
+/* редактор вопросов опросника: порядок — перетаскиванием за grip */
+.dqe-drag { display: inline-flex; padding-top: 10px; color: var(--border-strong); cursor: grab; flex: none; }
+.dqe-row.sortable-chosen { cursor: grabbing; }

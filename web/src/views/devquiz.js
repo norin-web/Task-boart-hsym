@@ -2,6 +2,7 @@
  * Опросник разработчика: окно с вопросами (web/src/devform.js) и блок в карточке этапа iOS.
  * База не пускает этап на ревью без ответов (DEV_FORM:<id>) — showErr присылает tasks:devform, и окно открывается само.
  */
+import Sortable from 'sortablejs';
 import { S, taskById, personById, fmtDate, isSuper, isStaff, myAccess } from '../state.js';
 import { h, icon, modal, toast, showErr, fill } from '../ui.js';
 import { call, send } from '../api.js';
@@ -98,7 +99,10 @@ export function devFormBlock(t, canEdit) {
 export async function openQuestionsEditor(onDone) {
   const list = (await loadQuestions()).map(q => ({ ...q }));
   const box = h('div', { class: 'dqe-list' });
+  // порядок — перетаскиванием за grip (кнопок «вверх/вниз» нет)
+  Sortable.create(box, { handle: '.dqe-drag', animation: 120, forceFallback: true, onEnd: e => { const [x] = list.splice(e.oldIndex, 1); list.splice(e.newIndex, 0, x); draw(); } });
   const draw = () => fill(box, list.map((q, i) => h('div', { class: 'dqe-row' },
+    h('span', { class: 'dqe-drag', title: 'Перетащите, чтобы изменить порядок' }, icon('grip', 14)),
     h('span', { class: 'dq-n' }, i + 1 + '.'),
     h('div', { class: 'dqe-main' },
       h('input', { class: 'inp', value: q.q, maxlength: 300, placeholder: 'Вопрос', oninput: e => { q.q = e.target.value; } }),
@@ -108,7 +112,6 @@ export async function openQuestionsEditor(onDone) {
         q.kind !== 'text' && h('input', { class: 'inp sm', value: q.note || '', maxlength: 100, placeholder: 'Что уточнить при «Да»', oninput: e => { q.note = e.target.value; } }),
         h('label', { class: 'dqe-opt' }, h('input', { type: 'checkbox', checked: !!q.optional, onchange: e => { q.optional = e.target.checked; } }), 'необязательный'))),
     h('div', { class: 'dqe-act' },
-      h('button', { type: 'button', class: 'icon-btn sm', title: 'Выше', disabled: i === 0, onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); } }, icon('chevron', 13)),
       h('button', { type: 'button', class: 'icon-btn sm', title: 'Удалить', onclick: () => { list.splice(i, 1); draw(); } }, icon('trash', 13))))));
   draw();
   modal({

@@ -148,7 +148,7 @@ export function newsBlock({ history = false } = {}) {
   const readBtn = (!history || S.unread > 0) ? h('button', { class: 'link-btn', onclick: readAll }, 'Прочитать все') : null;
   const sec = h('section', { class: 'news-sec' }, h('div', { class: 'section-head' }, title, readBtn), list);
   // длинный список: 2 строки (в колокольчике — 6), «Ещё N» раскрывает до 15 (40), больше — «Все уведомления» окном
-  const LIMIT = history ? 6 : 2, MAX = history ? 40 : 15;
+  const LIMIT = history ? 6 : 3, MAX = history ? 40 : 15; // «Новое для вас»: 3 строки и «Ещё» до 15 (исключение из «5 строк» дашборда)
   let all = false;
   function drawList() {
     const items = src();
@@ -156,7 +156,7 @@ export function newsBlock({ history = false } = {}) {
     fill(list, (all ? items.slice(0, MAX) : items.slice(0, LIMIT)).map(row),
       n > LIMIT && h('div', { class: 'news-more-row' },
         h('button', { class: 'link-btn news-more', 'aria-expanded': String(all), onclick: () => { all = !all; drawList(); } },
-          all ? 'Свернуть' : 'Показать ещё ' + (Math.min(n, MAX) - LIMIT)),
+          all ? 'Свернуть' : 'Ещё ' + (Math.min(n, MAX) - LIMIT)),
         all && n > MAX && h('button', { class: 'link-btn news-more', onclick: () => openAllNews(row, items) }, 'Все уведомления · ' + n)));
     list.classList.toggle('expanded', all);
   }

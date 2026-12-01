@@ -286,7 +286,7 @@ export function tileTable(key, d, apps, reload) {
             h('span', { class: 'an-st ' + (x.status.cls || '') }, x.status.node || x.status.text),
             h('span', { class: 'an-sub' }, x.who || '—'), h('span', { class: 'an-date' + (x.late ? ' late' : '') }, x.date || '—'))))
         : emptyBlock('Здесь пусто', { ic: 'clock' }),
-      rows.length > LIMIT && !all && h('button', { class: 'an-more', onclick: () => { all = true; draw(); } }, `Показать ещё ${rows.length - LIMIT}`),
+      rows.length > LIMIT && !all && h('button', { class: 'an-more', onclick: () => { all = true; draw(); } }, `Показать ещё ${rows.length - LIMIT}`), // ui-lint-ok: полная таблица экрана плитки, не блок дашборда
       rows.length > 0 && h('p', { class: 'muted an-hint' }, 'Плитки сверху переключают список. Клик по строке открывает карточку поверх экрана.'));
   };
   draw();

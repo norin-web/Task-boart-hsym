@@ -56,13 +56,14 @@ export function renderBoardView() {
       !team && teamStack(),
       isStaff() && h('button', {
         class: 'btn primary', title: 'Новая задача (C)', 'aria-haspopup': isSuper() ? 'menu' : null,
-        // CEO выбирает: задача или новое приложение (приложения заводит только CEO); остальным — сразу задача
+        // CEO выбирает: задача, новое приложение или апдейт приложения (их заводит только CEO); остальным — сразу задача
         onclick: e => {
           if (!isSuper()) return openCreateTask();
           e.stopPropagation();
           menu(e.currentTarget, [
-            { label: 'Новая задача', icon: 'plus', action: () => openCreateTask() },
+            { label: 'Задача', icon: 'plus', action: () => openCreateTask() },
             { label: 'Новое приложение', icon: 'app', action: () => import('./apps.js').then(m => m.openCreateApp(() => reloadBoard().catch(() => {}), S.board.unit.id)) },
+            { label: 'Апдейт приложения', icon: 'refresh', action: () => import('./apps.js').then(m => m.openUpdateRequest(() => reloadBoard().catch(() => {}), S.board.unit.id)) },
           ]);
         },
       }, icon('plus', 16), h('span', { class: 'btn-label' }, 'Добавить')),
@@ -122,8 +123,7 @@ export function renderTasks() {
   const el = $('#tasks');
   if (!el || !S.board) return;
   saveBoardView(S.board.unit.id); // любое изменение фильтров/дорожек приходит сюда — запоминаем для этой доски
-  if (S.route.mode === 'cycle') import('./cycle.js').then(m => m.renderCycle(el)); // полный цикл: приложения по этапам (MVP)
-  else if (S.route.mode === 'list') renderList(el);
+  if (S.route.mode === 'list') renderList(el);
   else if (S.lanes && isStaff() && (S.lanes !== 'kind' || S.board.tasks.some(t => t.kind === 'request')) && (S.lanes !== 'app' || S.board.tasks.some(t => t.appId))) renderLanes(el);
   else renderColumns(el);
   syncCounts();

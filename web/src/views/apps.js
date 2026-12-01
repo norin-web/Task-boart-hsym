@@ -1742,6 +1742,14 @@ export function openNewAppTask(onDone, unitId) {
 }
 
 /** type: update / other; reject — запрос «Реджект: причина» (как от RM), в разделе «Реджекты». */
+/** «Добавить → Апдейт приложения» с доски: сначала выбрать приложение (клик сразу открывает форму апдейта — окно не встаёт поверх окна). */
+export function openUpdateRequest(onDone, unitId) {
+  let close = null;
+  const pick = appPicker({ unitId, onChange: a => { if (!a) return; close && close(); openCreateRequest(a, 'update', onDone); } });
+  close = modal({ title: 'Апдейт приложения', cls: 'dlg', body: [h('p', { class: 'hint' }, 'Выберите приложение — откроется форма апдейта.'), pick.el], actions: [{ label: 'Отмена' }] });
+  setTimeout(() => pick.focus(), 0);
+}
+
 function openCreateRequest(a, type, onDone) {
   const reject = type === 'reject';
   if (reject) type = 'other';
