@@ -128,7 +128,6 @@ export function pgliteClient(pg) {
 export const AUTH_STUB_SQL = `
   do $$ begin create role anon; exception when duplicate_object then null; end $$;
   do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
-  do $$ begin create role service_role; exception when duplicate_object then null; end $$;
   create schema if not exists auth;
   create or replace function auth.uid() returns uuid language sql stable as
     $f$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $f$;
