@@ -670,16 +670,8 @@ const boardEnv = () => ({
   actions: (anchor, t) => cardMenu(anchor, t), pick: true, redraw: renderTasks,
 });
 
-/** Метки этапа разработки: «Аккаунта нет / запрошен / есть» (только New App), «Текстов нет / Тексты есть», «Бэкенд не запрошен / запрошен / есть». */
-// аккаунт: нет / запрошен (заявка у RM) / есть — как у бэкенда (решение владельца 2026-12-01, вместо «только нет» от 24.11)
-const ACCOUNT_CHIP = { none: ['Аккаунта нет', 'no'], pending: ['Аккаунт запрошен', 'wait'], done: ['Аккаунт есть', 'ok'] };
-const TEXTS_CHIP = { none: ['Текстов нет', 'no'], done: ['Тексты есть', 'ok'] };
-// off — «Бэкенд не нужен»: метки нет
-const BACKEND_CHIP = { '': ['Бэкенд не запрошен', 'no'], open: ['Бэкенд запрошен', 'wait'], done: ['Бэкенд есть', 'ok'] };
 // сколько висит (Jackson, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа; «· 3 д», «· сегодня»
 const agoDays = iso => { const t = Date.parse(iso || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' д' : ''; };
-// со счётчиком дней — короткое имя (цвет и так говорит «запрошен»), полное — в подсказке
-const SHORT = { 'Аккаунт запрошен': 'Аккаунт', 'Бэкенд запрошен': 'Бэкенд' };
 /**
  * «Запросы (N/M)» на карточке (макет B01): тексты, аккаунт, бэкенд — сколько висит и кто делает; сворачивается (запоминается на вкладку).
  * Строка — только у запрошенного: тексты, если есть этап текстов; аккаунт — по заявке; бэкенд — по запросу.
@@ -702,16 +694,6 @@ function requestsBlock(t) {
     r.who ? avatar(personById(r.who), 'sm') : h('span'))));
   fill(box, head, list);
   return box;
-}
-function techChips(f) {
-  const chip = (def, ic, at) => {
-    if (!def) return null;
-    const ago = at && def[1] !== 'ok' ? agoDays(at) : '';
-    return h('span', { class: 'tech-chip ' + def[1], title: def[0] + (ago ? ' · висит ' + ago : '') },
-      icon(ic, 13), h('span', null, ago ? (SHORT[def[0]] || def[0]) + ' · ' + ago : def[0]));
-  };
-  const list = [chip(ACCOUNT_CHIP[f.account], 'lock', f.accountAt), chip(TEXTS_CHIP[f.texts], 'edit', f.textsAt), chip(BACKEND_CHIP[f.backend || ''], 'code', f.backendAt)].filter(Boolean);
-  return list.length ? h('div', { class: 'card-tech' }, list) : null; // нет меток — нет и пустого ряда
 }
 
 /**
