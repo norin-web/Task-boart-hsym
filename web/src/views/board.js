@@ -626,6 +626,13 @@ function onDragEnd(evt) {
   setTimeout(() => patchTask(t, patch, { noCheck: true }), 0); // перерисовка после того, как Sortable закончит
 }
 
+/** Позиции на карточке: одна чипом, остальные — «+N» (полный список — в подсказке), чтобы низ карточки не разъезжался на несколько строк */
+function posChips(ids) {
+  const ds = ids.map(deptById).filter(Boolean);
+  if (ds.length <= 1) return ds.map(d => deptChip(d.id));
+  return [deptChip(ds[0].id), h('span', { class: 'chip tag dept-more', title: ds.map(d => d.name).join(', ') }, '+' + (ds.length - 1))];
+}
+
 export function deptChip(id) {
   const d = deptById(id);
   return d && h('span', { class: 'chip tag dept-chip', title: 'Позиция', style: { '--dc': d.color } }, d.name);
@@ -746,11 +753,6 @@ export function taskCard(t, inLane, env = boardEnv()) {
   const B = env.builtins;
   const ptype = reqTypeOf(t);
   const fields = env.fields;
-  const chips = [
-    show.pos && !B.department.hidden && !inLane && deptChip(t.departmentId),
-    ...(show.fields ? fields.filter(f => f.showOnCard && f.role !== 'priority').flatMap(f => fieldChip(f, t)) : []),  // приоритет — шевроном
-  ].filter(Boolean);
-  const person = show.assignee && !B.assignee.hidden && personById(t.assigneeId);
   const missing = env.missing(t);
   const pf = fields.find(f => f.role === 'priority' && f.type === 'select');
   const prio = pf && priorityOf(t, pf);
@@ -761,9 +763,31 @@ export function taskCard(t, inLane, env = boardEnv()) {
   // этап, который ждёт незакрытые предыдущие (зависимости — задачи этого же юнита)
   const waits = done ? [] : (t.dependsOn || []).map(env.byId).filter(d => d && !env.done(d)).map(d => stageName(d.title));
   // у запроса — на каком он этапе сейчас: открытые этапы, которые уже не ждут предыдущих (вне юнита — готовый список с сервера)
-  const nowSteps = t.kind !== 'request' || done ? [] : t.now ? t.now : env.kids(t.id).filter(x => !env.done(x)
-    && !(x.dependsOn || []).map(env.byId).some(d => d && !env.done(d))).map(x => stageName(x.title));
+  const nowKids = t.kind !== 'request' || done || t.now ? [] : env.kids(t.id).filter(x => !env.done(x)
+    && !(x.dependsOn || []).map(env.byId).some(d => d && !env.done(d)));
+  const nowSteps = t.kind !== 'request' || done ? [] : t.now ? t.now : nowKids.map(x => stageName(x.title));
   const nowText = nowSteps.length ? 'В работе: ' + nowSteps.slice(0, 2).join(', ') + (nowSteps.length > 2 ? ` +${nowSteps.length - 2}` : '') : '';
+  // исполнитель запроса на карточке — люди текущих этапов (до двух), а не тот, на кого заведён запрос
+  const people = !show.assignee || B.assignee.hidden ? [] : nowKids.length
+    ? [...new Set(nowKids.map(x => x.assigneeId).filter(Boolean))].map(personById).filter(Boolean) : [personById(t.assigneeId)].filter(Boolean);
+  const chips = [
+    // у запроса — позиции этапов, которые сейчас в работе (дизайн закрыт — чипа дизайнера нет)
+    ...(show.pos && !B.department.hidden && !inLane ? posChips(nowKids.length ? [...new Set(nowKids.map(x => x.departmentId).filter(Boolean))] : [t.departmentId]) : []),
+    ...(show.fields ? fields.filter(f => f.showOnCard && f.role !== 'priority').flatMap(f => fieldChip(f, t)) : []),  // приоритет — шевроном
+  ].filter(Boolean);
+
+  // чеклист, подзадачи, комментарии, ссылки — иконками в строке метки типа, справа (не внизу у позиции)
+  const metaIcons = [
+    show.checklist && cl.length > 0 && h('span', { class: 'meta-ic' + (clDone === cl.length ? ' done' : ''), title: 'Чеклист' }, clDone + '/' + cl.length),
+    show.checklist && t.tree && !TASK_KINDS[t.kind] && h('span', { class: 'meta-ic tree-ic' + (t.tree.done === t.tree.total ? ' done' : t.tree.overdue ? ' late' : ''),
+      title: `Подзадачи ниже: готово ${t.tree.done} из ${t.tree.total}` + (t.tree.overdue ? `, просрочено ${t.tree.overdue}` : '') }, icon('tree', 13), t.tree.done + '/' + t.tree.total),
+    show.comments && t.commentCount > 0 && h('span', { class: 'meta-ic', title: 'Комментарии' }, icon('message', 13), t.commentCount),
+    ...(show.links ? visibleLinkFields() : []).filter(f => t.links && t.links[f.id]).map(f => h('a', {
+      class: 'meta-ic card-link', href: safeUrl(t.links[f.id]), target: '_blank', rel: 'noopener noreferrer', title: f.name,
+      onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation(),
+    }, icon(f.kind === 'link' ? 'link' : f.kind, 13))),
+  ].filter(Boolean);
+  const subText = show.sub && ((t.parent && !(t.title || '').startsWith(t.parent.title)) || TASK_KINDS[t.kind] || waits.length > 0);
 
   return h('article', {
     class: 'card' + (t.archived ? ' archived' : '') + (done ? ' done' : '') + (t._temp ? ' temp' : '') + (canEditTask(t) ? '' : ' locked')
@@ -798,28 +822,21 @@ export function taskCard(t, inLane, env = boardEnv()) {
   reqAppLine,
   // вторая строка, как в макете: «откуда · состояние» — запрос CEO у этапа, «Запрос · 0 из 7» у самого запроса
   // метка типа «New App» / «Update» — перед «В работе: …» (макет B01)
-  (TYPE_BADGE[ptype] || (show.sub && ((t.parent && !(t.title || '').startsWith(t.parent.title)) || TASK_KINDS[t.kind] || waits.length > 0))) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
+  (TYPE_BADGE[ptype] || subText || metaIcons.length > 0) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
     TYPE_BADGE[ptype] && h('span', { class: 'type-badge ' + ptype }, TYPE_BADGE[ptype]),
-    show.sub && h('span', { class: 'card-sub-text' },
+    subText && h('span', { class: 'card-sub-text' },
     // родитель — если его ещё не видно в названии (этап «App - [Update #3] - Design» уже начинается с запроса)
     // у запроса — только «В работе: …» (макет B01); без текущих этапов — «Запрос · N из M»
     [t.parent && !(t.title || '').startsWith(t.parent.title) && t.parent.title, !t.parent && TASK_KINDS[t.kind] && !nowText && TASK_KINDS[t.kind].short + (t.tree ? ` · ${t.tree.done} из ${t.tree.total}` : ''),
       nowText && h('span', { class: 'card-now', title: 'Этапы в работе: ' + nowSteps.join(', ') }, nowText),
       waits.length > 0 && h('span', { title: 'Этап ждёт: ' + waits.join(', ') }, 'ждёт')].filter(Boolean)
-      .flatMap((x, i) => (i ? [' · ', x] : [x])))),
+      .flatMap((x, i) => (i ? [' · ', x] : [x]))),
+    metaIcons.length > 0 && h('span', { class: 'card-sub-ic' }, metaIcons)),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
   h('div', { class: 'card-foot' }, h('div', { class: 'card-foot-l' },
     due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),
     chips,
-    show.checklist && cl.length > 0 && h('span', { class: 'meta-ic' + (clDone === cl.length ? ' done' : ''), title: 'Чеклист' }, clDone + '/' + cl.length),
-    show.checklist && t.tree && !TASK_KINDS[t.kind] && h('span', { class: 'meta-ic tree-ic' + (t.tree.done === t.tree.total ? ' done' : t.tree.overdue ? ' late' : ''),
-      title: `Подзадачи ниже: готово ${t.tree.done} из ${t.tree.total}` + (t.tree.overdue ? `, просрочено ${t.tree.overdue}` : '') }, icon('tree', 13), t.tree.done + '/' + t.tree.total),
-    show.comments && t.commentCount > 0 && h('span', { class: 'meta-ic', title: 'Комментарии' }, icon('message', 13), t.commentCount),
-    ...(show.links ? visibleLinkFields() : []).filter(f => t.links && t.links[f.id]).map(f => h('a', {
-      class: 'meta-ic card-link', href: safeUrl(t.links[f.id]), target: '_blank', rel: 'noopener noreferrer', title: f.name,
-      onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation(),
-    }, icon(f.kind === 'link' ? 'link' : f.kind, 13))),
-    ), h('div', { class: 'card-foot-r' }, prioEl, person && avatar(person, 'sm'))),
+    ), h('div', { class: 'card-foot-r' }, prioEl, people.length > 0 && h('span', { class: 'card-avatars', title: people.map(x => x.name).join(', ') }, people.slice(0, 2).map(x => avatar(x, 'sm')), people.length > 2 && h('span', { class: 'card-avatars-more' }, '+' + (people.length - 2))))),
   // «Запросы (N/M)» — под основной строкой (макет B01)
   !done && t.flags && requestsBlock(t),
   env.extra && env.extra(t));

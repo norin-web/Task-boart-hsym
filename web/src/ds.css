@@ -3713,3 +3713,20 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .board .card .card-sub { flex-wrap: nowrap; min-width: 0; }
 .board .card .card-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .col-empty { visibility: hidden; }
+
+/* иконки карточки (чеклист, комментарии, ссылки) — в строке метки типа, прижаты вправо */
+.card-sub-ic { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.card-sub-ic .meta-ic { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+.card-sub-ic .meta-ic.done { color: var(--ok); }
+.card-sub-ic .meta-ic.tree-ic.late { color: var(--danger); }
+
+/* аватары текущих этапов у запроса — внахлёст */
+.card-avatars { display: inline-flex; align-items: center; }
+.card-avatars > .avatar + .avatar { margin-left: -6px; box-shadow: 0 0 0 2px var(--surface); }
+.card-avatars-more { margin-left: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
+/* иконка юнита в сайдбаре — круглая */
+#sidebar .unit-badge-img { border-radius: 50%; }
+/* ключ скрыт — строка шапки не занимает место в сетке, иначе сверху лишние 8px (отступ сверху ≠ снизу) */
+.card-head.nokey { position: absolute; top: 6px; right: 6px; height: auto; z-index: 1; }
+.card-head.nokey > .spacer, .card-head.nokey > span:empty { display: none; }
+.card-head.nokey .card-more { position: static; }
