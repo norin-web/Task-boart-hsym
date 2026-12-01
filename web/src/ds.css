@@ -3686,3 +3686,5 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 /* B01, правка владельца: без ключа сверху, поля карточки 12 со всех сторон, строка «Запросы» на светлой подложке */
 .board .card { padding: 12px; }
 .card-reqs-head { background: #F7F7FD; border-radius: 8px; padding: 4px; }
+/* «Запросы»: свёрнуто (по умолчанию) — без подложки, раскрыто — подложка */
+.card-reqs.folded .card-reqs-head { background: transparent; }

@@ -673,10 +673,11 @@ const boardEnv = () => ({
 // сколько висит (Jackson, 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа; «· 3 д», «· сегодня»
 const agoDays = iso => { const t = Date.parse(iso || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' д' : ''; };
 /**
- * «Запросы (N/M)» на карточке (макет B01): тексты, аккаунт, бэкенд — сколько висит и кто делает; сворачивается (запоминается на вкладку).
+ * «Запросы (N/M)» на карточке (макет B01): тексты, аккаунт, бэкенд — сколько висит и кто делает; по умолчанию свёрнуто, раскрытие запоминается на вкладку.
  * Строка — только у запрошенного: тексты, если есть этап текстов; аккаунт — по заявке; бэкенд — по запросу.
  */
-const REQ_FOLD = new Set();
+// раскрытые «Запросы» (по умолчанию все свёрнуты — решение владельца 2026-12-01); подсветка плашки — только у раскрытых
+const REQ_OPEN = new Set();
 function requestsBlock(t) {
   const f = t.flags;
   const rows = [
@@ -686,8 +687,13 @@ function requestsBlock(t) {
   ].filter(Boolean);
   if (!rows.length) return null;
   const doneN = rows.filter(r => r.done).length;
-  const box = h('div', { class: 'card-reqs' + (REQ_FOLD.has(t.id) ? ' folded' : '') });
-  const head = h('button', { class: 'card-reqs-head', onclick: e => { e.stopPropagation(); REQ_FOLD.has(t.id) ? REQ_FOLD.delete(t.id) : REQ_FOLD.add(t.id); box.classList.toggle('folded'); } },
+  const box = h('div', { class: 'card-reqs' + (REQ_OPEN.has(t.id) ? '' : ' folded') });
+  const head = h('button', { class: 'card-reqs-head', 'aria-expanded': String(REQ_OPEN.has(t.id)), onclick: e => {
+    e.stopPropagation();
+    REQ_OPEN.has(t.id) ? REQ_OPEN.delete(t.id) : REQ_OPEN.add(t.id);
+    box.classList.toggle('folded', !REQ_OPEN.has(t.id));
+    e.currentTarget.setAttribute('aria-expanded', String(REQ_OPEN.has(t.id)));
+  } },
     icon('checklist', 16), h('span', null, `Запросы (${doneN}/${rows.length})`), h('span', { class: 'spacer' }), icon('chevron', 14));
   const list = h('div', { class: 'card-reqs-list' }, rows.map(r => h('div', { class: 'card-req' + (r.done ? ' done' : '') },
     icon(r.ic, 13), h('span', null, r.name + ' · ' + (r.done ? 'готово' : agoDays(r.at) || 'не начаты')), h('span', { class: 'spacer' }),
