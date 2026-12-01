@@ -3714,8 +3714,8 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .board .card .card-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .col-empty { visibility: hidden; }
 
-/* иконки карточки (чеклист, комментарии, ссылки) — в строке метки типа, прижаты вправо */
-.card-sub-ic { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* иконки карточки (чеклист, комментарии, ссылки) — в строке метки типа, сразу за ней */
+.card-sub-ic { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .card-sub-ic .meta-ic { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
 .card-sub-ic .meta-ic.done { color: var(--ok); }
 .card-sub-ic .meta-ic.tree-ic.late { color: var(--danger); }

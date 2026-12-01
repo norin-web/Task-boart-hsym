@@ -824,14 +824,15 @@ export function taskCard(t, inLane, env = boardEnv()) {
   // метка типа «New App» / «Update» — перед «В работе: …» (макет B01)
   (TYPE_BADGE[ptype] || subText || metaIcons.length > 0) && h('div', { class: 'card-sub', title: t.parent ? t.parent.unit.name + ' · ' + t.parent.key : '' },
     TYPE_BADGE[ptype] && h('span', { class: 'type-badge ' + ptype }, TYPE_BADGE[ptype]),
+    // иконки — сразу за меткой типа, не у правого края
+    metaIcons.length > 0 && h('span', { class: 'card-sub-ic' }, metaIcons),
     subText && h('span', { class: 'card-sub-text' },
     // родитель — если его ещё не видно в названии (этап «App - [Update #3] - Design» уже начинается с запроса)
     // у запроса — только «В работе: …» (макет B01); без текущих этапов — «Запрос · N из M»
     [t.parent && !(t.title || '').startsWith(t.parent.title) && t.parent.title, !t.parent && TASK_KINDS[t.kind] && !nowText && TASK_KINDS[t.kind].short + (t.tree ? ` · ${t.tree.done} из ${t.tree.total}` : ''),
       nowText && h('span', { class: 'card-now', title: 'Этапы в работе: ' + nowSteps.join(', ') }, nowText),
       waits.length > 0 && h('span', { title: 'Этап ждёт: ' + waits.join(', ') }, 'ждёт')].filter(Boolean)
-      .flatMap((x, i) => (i ? [' · ', x] : [x]))),
-    metaIcons.length > 0 && h('span', { class: 'card-sub-ic' }, metaIcons)),
+      .flatMap((x, i) => (i ? [' · ', x] : [x]))),),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
   h('div', { class: 'card-foot' }, h('div', { class: 'card-foot-l' },
     due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),
