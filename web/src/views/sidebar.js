@@ -116,7 +116,8 @@ function unitItem(u, r) {
       oncontextmenu: isStaff() ? e => { e.preventDefault(); unitMenu({ x: e.clientX, y: e.clientY }, u); } : null,
     },
     // значок юнита 24 (макет «Sitebar» 2026-12-01): цвет юнита и первая буква
-    h('span', { class: 'unit-dot unit-badge', style: { background: u.color }, 'aria-hidden': 'true' }, String(u.name || u.key || '').trim().slice(0, 1).toUpperCase()),
+    u.icon ? h('img', { class: 'unit-badge unit-badge-img', src: u.icon, alt: '', 'aria-hidden': 'true' })
+      : h('span', { class: 'unit-dot unit-badge', style: { background: u.color }, 'aria-hidden': 'true' }, String(u.name || u.key || '').trim().slice(0, 1).toUpperCase()),
     h('span', { class: 'nav-label' }, u.name),
     h('span', { class: 'nav-abbr', 'aria-hidden': 'true' }, String(u.key || u.name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()),  // в свёрнутом сайдбаре (макет 05б): точка + две буквы
 
@@ -207,7 +208,7 @@ function drawSidebar() {
       isDev() && h('button', {
         class: 'nav-item dev-item' + (isHere(r, { view: 'dev' }) ? ' active' : ''), title: 'Смотреть как, быстрые сценарии, тестовые данные',
         onclick: () => import('./dev.js').then(m => m.openDevPanel()),
-      }, icon('code'), h('span', { class: 'nav-label' }, 'Режим разработчика'), h('kbd', null, isMac ? '⌥D' : 'Alt D')),
+      }, icon('code'), h('span', { class: 'nav-label', title: 'Режим разработчика' }, 'Dev mode'), h('kbd', null, isMac ? '⌥D' : 'Alt D')),
       meOpen && meMenuPanel(),
       meBtn));
 

@@ -204,7 +204,7 @@ function boardSearch() {
   return h('div', { class: 'search-inp head-search' },
     icon('search', 15),
     h('input', {
-      id: 'board-search', class: 'inp', type: 'search', placeholder: 'Поиск по задачам  /', value: S.filters.q,
+      id: 'board-search', class: 'inp', type: 'search', placeholder: 'Поиск по задачам', value: S.filters.q,
       oninput: e => { S.filters.q = e.target.value; renderTasks(); drawFilterRest(); },
       onkeydown: e => { if (e.key === 'Escape') { e.target.value = ''; S.filters.q = ''; e.target.blur(); renderTasks(); drawFilterRest(); } },
     }));
@@ -786,7 +786,10 @@ export function taskCard(t, inLane, env = boardEnv()) {
     }, icon('more'))),
   // у апдейта — иконка приложения слева от названия (макет B01)
   h('div', { class: 'card-top' },
-    ptype === 'update' && reqApp && reqApp.iconUrl && h('img', { class: 'card-app-ic', src: reqApp.iconUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }),
+    // нет картинки у приложения — плитка с первой буквой в его цвете (как в списке приложений)
+    ptype === 'update' && reqApp && (reqApp.iconUrl
+      ? h('img', { class: 'card-app-ic', src: reqApp.iconUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })
+      : h('span', { class: 'card-app-ic letter', style: { background: reqApp.color || 'var(--muted)' }, 'aria-hidden': 'true' }, reqApp.name.slice(0, 1).toUpperCase())),
     h('div', { class: 'card-title', title: t.title }, cardTitle(t.title))),
   // тема запроса — уже в названии «App - [Update #3: тема] - Design», второй строкой не повторяем
   // этап разработки: технические метки — аккаунт в сторе (у New App) и бэкенд
@@ -805,7 +808,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
       waits.length > 0 && h('span', { title: 'Этап ждёт: ' + waits.join(', ') }, 'ждёт')].filter(Boolean)
       .flatMap((x, i) => (i ? [' · ', x] : [x])))),
   // низ: позиция, чеклист, остальное — тихим текстом; срок только когда горит; справа приоритет и исполнитель
-  h('div', { class: 'card-foot' },
+  h('div', { class: 'card-foot' }, h('div', { class: 'card-foot-l' },
     due && due.cls && h('span', { class: 'due ' + due.cls, title: due.hint }, due.text),
     chips,
     show.checklist && cl.length > 0 && h('span', { class: 'meta-ic' + (clDone === cl.length ? ' done' : ''), title: 'Чеклист' }, clDone + '/' + cl.length),
@@ -816,7 +819,7 @@ export function taskCard(t, inLane, env = boardEnv()) {
       class: 'meta-ic card-link', href: safeUrl(t.links[f.id]), target: '_blank', rel: 'noopener noreferrer', title: f.name,
       onclick: e => e.stopPropagation(), onpointerdown: e => e.stopPropagation(),
     }, icon(f.kind === 'link' ? 'link' : f.kind, 13))),
-    h('span', { class: 'spacer' }), prioEl, person && avatar(person, 'sm')),
+    ), h('div', { class: 'card-foot-r' }, prioEl, person && avatar(person, 'sm'))),
   // «Запросы (N/M)» — под основной строкой (макет B01)
   !done && t.flags && requestsBlock(t),
   env.extra && env.extra(t));

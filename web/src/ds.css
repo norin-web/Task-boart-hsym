@@ -3703,3 +3703,13 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 .type-switch .vs-item.on { background: var(--surface-3); color: var(--text); }
 /* колонки заполняют ширину доски (владелец, 2026-12-01): минимум 280, свободное место делится поровну; не влезают — прокрутка вбок */
 .board .col { flex: 1 1 280px; min-width: 280px; max-width: none; }
+/* низ карточки: метки и значки слева переносятся между собой, приоритет и исполнитель справа — всегда в той же строке */
+.board .card .card-foot { display: flex; align-items: flex-end; gap: 8px; flex-wrap: nowrap; }
+.card-foot-l { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.card-foot-r { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.card-app-ic.letter { display: grid; place-items: center; color: #fff; font-size: 16px; font-weight: 700; }
+#sidebar .unit-badge-img { object-fit: cover; background: none; }
+/* сверка с B01: метка типа и «В работе: …» — одной строкой (длинное — многоточием); пустая колонка — без подсказки */
+.board .card .card-sub { flex-wrap: nowrap; min-width: 0; }
+.board .card .card-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .col-empty { visibility: hidden; }
