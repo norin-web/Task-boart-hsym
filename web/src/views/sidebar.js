@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs';
-import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess } from '../state.js';
+import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess, ANALYTICS_HIDDEN } from '../state.js';
 import { $, h, icon, avatar, menu, closeMenu, showErr, fill, confirmDlg, setBell } from '../ui.js';
 import { call, send } from '../api.js';
 import { link, navigate, rerender, sectionRoute } from '../router.js';
@@ -191,7 +191,7 @@ function drawSidebar() {
       (ceo || (person && person.access === 'rm')) && navLink({ view: 'rejects' }, 'rejected', 'Реджекты', rejectCount()),
       // аккаунты в сторе: этапы «Аккаунт» (RM — число своих, которые уже можно делать)
       (ceo || (person && person.access === 'rm')) && navLink({ view: 'accounts' }, 'lock', 'Аккаунты', !ceo && navCount('accounts')),
-      ceo && navLink({ view: 'analytics' }, 'chart', 'Аналитика'),
+      ceo && !ANALYTICS_HIDDEN && navLink({ view: 'analytics' }, 'chart', 'Аналитика'),
       // «Мои задачи» — один раздел для всех (доска и списки — виды внутри); у CEO и в «Обзоре»
       navLink({ view: 'my' }, 'list', 'Мои задачи', !staff && myCount()),
       // инфо-лист: включает CEO, пункт в меню — сам человек (prefs.infoListNav)

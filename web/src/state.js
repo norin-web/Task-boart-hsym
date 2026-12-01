@@ -302,6 +302,8 @@ export function setPeople(list) {
 }
 
 /** Этапы флоу приложения: ключ step → название. */
+/** «Аналитика» пока скрыта (решение владельца 2026-12-01): нет в меню и в поиске, адрес ведёт на главную. Код остаётся — вернуть: false. */
+export const ANALYTICS_HIDDEN = true;
 export const STEP_NAMES = { design: 'Дизайн', art: 'Онбординг и ASO-графика', ios: 'Разработка iOS', qa: 'Тестирование', integr: 'Интеграция', meta: 'Тексты OB / PW / ASO', store: 'Метаданные', retext: 'Тексты в дизайне', l10n: 'Локализации', release: 'Релиз' };
 
 /**

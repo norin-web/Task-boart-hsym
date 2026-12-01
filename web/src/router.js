@@ -10,7 +10,7 @@
  *   #/u/:unit[/overview|/apps|/list|/team|/settings][?task=:id] — вкладки юнита; без режима — доска
  *   #/u/:unit/t/:team[?task=:id] — доска команды в юните и кто чем занят
  */
-import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS } from './state.js';
+import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS, ANALYTICS_HIDDEN } from './state.js';
 import { $, h, fill, icon, closeMenu, closeNav, showErr, setBack, skeleton } from './ui.js';
 import { renderSidebar } from './views/sidebar.js';
 import { renderHome } from './views/home.js';
@@ -227,7 +227,7 @@ export async function render() {
   if (!r.unit) {
     closePanel();
     S.board = null;
-    if (r.view === 'analytics' && !isSuper()) return navigate({ view: 'home' }, { replace: true });
+    if (r.view === 'analytics' && (!isSuper() || ANALYTICS_HIDDEN)) return navigate({ view: 'home' }, { replace: true });
     if (r.view === 'ready' && (!isStaff() || ceoDefault())) return navigate({ view: 'home' }, { replace: true });
     if (r.view === 'rejects' && !isSuper() && myAccess() !== 'rm') return navigate({ view: 'home' }, { replace: true });
     if (r.view === 'accounts' && !isSuper() && myAccess() !== 'rm') return navigate({ view: 'home' }, { replace: true });

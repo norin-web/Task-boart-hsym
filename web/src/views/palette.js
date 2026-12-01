@@ -1,4 +1,4 @@
-import { S, LS, isStaff, isSuper } from '../state.js';
+import { S, LS, isStaff, isSuper, ANALYTICS_HIDDEN } from '../state.js';
 import { $, h, icon, fill } from '../ui.js';
 import { call } from '../api.js';
 import { navigate } from '../router.js';
@@ -25,7 +25,7 @@ export function openPalette() {
     { label: 'Главная', icon: 'home', run: () => navigate({ view: 'home' }) },
     isStaff() && { label: 'Мои задачи', icon: 'user', run: () => navigate({ view: 'my' }) },
     { label: 'Настройки', icon: 'settings', run: () => navigate({ view: 'settings' }) },
-    isSuper() && { label: 'Аналитика', icon: 'chart', run: () => navigate({ view: 'analytics' }) },
+    isSuper() && !ANALYTICS_HIDDEN && { label: 'Аналитика', icon: 'chart', run: () => navigate({ view: 'analytics' }) },
     isSuper() && { label: 'Люди и доступы', icon: 'users', run: () => navigate({ view: 'settings', tab: 'people' }) },
     isSuper() && { label: 'Позиции', icon: 'layers', run: () => { LS.set('peopleSub', 'positions'); navigate({ view: 'settings', tab: 'people' }); } },
     isSuper() && { label: 'Журнал событий', icon: 'clock', run: () => navigate({ view: 'settings', tab: 'journal' }) },
