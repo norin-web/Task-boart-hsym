@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs';
-import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess, ANALYTICS_HIDDEN } from '../state.js';
+import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess, ANALYTICS_HIDDEN, fullCycle } from '../state.js';
 import { $, h, icon, avatar, menu, closeMenu, showErr, fill, confirmDlg, setBell } from '../ui.js';
 import { call, send } from '../api.js';
 import { link, navigate, rerender, sectionRoute } from '../router.js';
@@ -107,7 +107,7 @@ function unitItem(u, r) {
   // подпункты — только текст: команды юнита, «+ Новая команда» на странице юнита
   const sub = (route, label, on) => link(route, { class: 'nav-sub' + (on ? ' active' : '') }, h('span', { class: 'nav-label' }, label));
   return h('div', { class: 'nav-unit' + (open ? ' open' : ''), dataset: { id: u.id } },
-    link({ unit: u.id, mode: seesApps() ? 'overview' : 'board' }, {
+    link({ unit: u.id, mode: seesApps() && !fullCycle(u) ? 'overview' : 'board' }, {
       // клик по юниту — его обзор; по уже открытому юниту — ещё и сворачивает/разворачивает список команд, без отдельной стрелки
       class: 'nav-item unit nav-unit-row' + (here ? ' active' : '') + (u.archived ? ' archived' : ''),
       dataset: { id: u.id },

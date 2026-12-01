@@ -47,10 +47,10 @@ export async function loadBoard(unitId, taskId = S.panelTaskId, { only = false, 
 
 export function renderBoardView() {
   const mode = S.route.mode;
-  if (mode === 'list' || mode === 'board') LS.set('tasksMode', mode);  // вкладка «Задачи» откроет этот вид
+  if (mode === 'list' || mode === 'board' || mode === 'cycle') LS.set('tasksMode', mode);  // вкладка «Задачи» откроет этот вид
   const team = teamById(S.route.team);
   fill($('#main'),
-    ...unitHeader(team ? '' : mode === 'list' ? 'list' : 'board', [
+    ...unitHeader(team ? '' : mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board', [
       // поиск — в шапке, рядом с колокольчиком и «Задачей»: строка под шапкой — только вид и фильтры
       boardSearch(),
       !team && teamStack(),
@@ -68,9 +68,9 @@ export function renderBoardView() {
       }, h('span', { class: 'btn-label' }, 'Задача'), isSuper() && icon('chevron', 14)),
     ], team),
     // вид (доска / список), у ASO — «Мета / Тексты», и фильтры — одной строкой
-    filterBar([!team && viewSwitch(mode === 'list' ? 'list' : 'board'), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
+    filterBar([!team && viewSwitch(mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board'), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
       isProductTeam(team) && productSwitch(() => { renderBoardView(); })]),
-    h('div', { id: 'tasks', class: mode === 'list' ? 'view-body' : 'board' }));
+    h('div', { id: 'tasks', class: mode === 'list' ? 'view-body' : mode === 'cycle' ? 'board cy-board' : 'board' }));
   renderTasks();
 }
 
@@ -122,7 +122,8 @@ export function renderTasks() {
   const el = $('#tasks');
   if (!el || !S.board) return;
   saveBoardView(S.board.unit.id); // любое изменение фильтров/дорожек приходит сюда — запоминаем для этой доски
-  if (S.route.mode === 'list') renderList(el);
+  if (S.route.mode === 'cycle') import('./cycle.js').then(m => m.renderCycle(el)); // полный цикл: приложения по этапам (MVP)
+  else if (S.route.mode === 'list') renderList(el);
   else if (S.lanes && isStaff() && (S.lanes !== 'kind' || S.board.tasks.some(t => t.kind === 'request')) && (S.lanes !== 'app' || S.board.tasks.some(t => t.appId))) renderLanes(el);
   else renderColumns(el);
   syncCounts();

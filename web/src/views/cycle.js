@@ -1,10 +1,11 @@
 /**
- * Обзор юнита MVP — доска по циклу (решение владельца 2026-12-01): колонки — этапы жизненного цикла
+ * «Задачи» юнита MVP, вид «Цикл» (решение владельца 2026-12-01: обзора нет, полный цикл — в «Задачах»): колонки — этапы жизненного цикла
  * (Бэклог → To do → Design → … → Release → Ревью Apple → В сторе), карточки — приложения в колонке своего текущего этапа.
  * Число — в шапке колонки. Клик по карточке — карточка запроса / приложения поверх страницы, со страницы ничего не уводит.
  */
 import { S, personById, todayStr, appStatusById } from '../state.js';
 import { h, fill, avatar, emptyBlock, skeleton, icon } from '../ui.js';
+import { call } from '../api.js';
 import { DEPT_EN } from '../naming.js';
 import { peekTask } from './task.js';
 import { openAppCard, appIcon, prioTag } from './apps.js';
@@ -37,12 +38,42 @@ function placeApps(apps) {
   return out;
 }
 
+// данные вида: приложения юнита с этапами и идеи бэклога; на смену фильтра не перезапрашиваем (свежие 15 с)
+let cache = { unit: '', at: 0, data: null };
+
+/** Вид «Цикл» в «Задачах»: el — контейнер доски (#tasks). Фильтры «Задач» (позиции, люди, поиск, приложение) — те же. */
+export async function renderCycle(el) {
+  const u = S.board.unit;
+  const draw = () => { if (S.route.mode === 'cycle' && el.isConnected && cache.unit === u.id) renderCycleBoard(el, cache.data); };
+  S.cycleReload = () => { cache.at = 0; renderCycle(el); };
+  if (cache.unit === u.id && cache.data) draw(); else fill(el, h('div', { class: 'cy-loading' }, skeleton()));
+  if (cache.unit === u.id && Date.now() - cache.at < 15000) return;
+  try {
+    const [apps, ideas] = await Promise.all([call('listApps', { unitId: u.id }), call('listIdeas', {}).catch(() => [])]);
+    cache = { unit: u.id, at: Date.now(), data: { apps, ideas: ideas.filter(i => i.unitId === u.id) } };
+    draw();
+  } catch (e) { console.warn('cycle:', e && e.message); }
+}
+
+/** Фильтры «Задач» для карточек цикла: позиция и исполнитель — по текущему этапу, поиск и приложение — по приложению. */
+function passes(x) {
+  const f = S.filters || {};
+  const q = String(f.q || '').trim().toLowerCase();
+  if (x.idea) return !q || x.idea.title.toLowerCase().includes(q) ? !(f.depts || []).length && !(f.assignees || []).length && !f.app : false;
+  if (f.app && x.app.id !== f.app) return false;
+  if (q && !(x.app.name + ' ' + (x.type || '')).toLowerCase().includes(q)) return false;
+  const st = x.stage;
+  if ((f.depts || []).length && !(st && f.depts.includes(st.departmentId))) return false;
+  if ((f.assignees || []).length && !(st && f.assignees.includes(st.assigneeId || ''))) return false;
+  return true;
+}
+
 export function renderCycleBoard(box, data) {
   const { apps, ideas } = data;
-  const placed = placeApps(apps);
-  const backlog = ideas.filter(i => !i.requestId && i.status !== 'taken');
+  const placed = placeApps(apps).filter(passes);
+  const backlog = ideas.filter(i => !i.requestId && i.status !== 'taken').filter(i => passes({ idea: i }));
   const cols = [
-    { id: 'backlog', name: 'Backlog', items: backlog.map(i => ({ idea: i })) },
+    { id: 'backlog', name: 'Backlog', items: backlog.map(i => ({ idea: i })), hideEmpty: !!((S.filters || {}).depts || []).length },
     { id: 'todo', name: 'To do' },
     ...STEPS.map(k => ({ id: k, name: STEP_NAME(k) })),
     { id: 'apple', name: 'Ревью Apple' },

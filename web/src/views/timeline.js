@@ -7,7 +7,7 @@ import { $, h, icon, avatar, statusIcon, fill } from '../ui.js';
 import { link } from '../router.js';
 
 import { openCreateTask, peekTask } from './task.js';
-import { isStaff } from '../state.js';
+import { isStaff, fullCycle } from '../state.js';
 import { unitHeader } from './unitnav.js';
 import { taskLine } from '../naming.js';
 
@@ -26,7 +26,8 @@ let shift = 0; // недель от текущей
 export function viewSwitch(active) {
   const u = S.board.unit;
   const item = (mode, label, ic) => link({ unit: u.id, mode }, { class: 'vs-item' + (active === mode ? ' on' : '') }, icon(ic, 14), label);
-  return h('nav', { class: 'view-switch', 'aria-label': 'Вид' }, item('board', 'Доска', 'board'), item('list', 'Список', 'list'), item('timeline', 'Таймлайн', 'calendar'));
+  // «Цикл» — приложения по этапам жизненного цикла (только MVP)
+  return h('nav', { class: 'view-switch', 'aria-label': 'Вид' }, item('board', 'Доска', 'board'), fullCycle(u) && item('cycle', 'Цикл', 'layers'), item('list', 'Список', 'list'), item('timeline', 'Таймлайн', 'calendar'));
 }
 
 export function renderTimeline() {

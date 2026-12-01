@@ -42,35 +42,8 @@ function unitStats() {
   return { byStatus, byAssignee, open, late };
 }
 
-/** У юнита MVP обзор — доска по циклу приложений (решение владельца 2026-12-01: только MVP). */
-const fullCycle = u => String(u.key || '').toUpperCase() === 'MVP';
-
-/** Обзор MVP: под вкладками — только доска цикла (cycle.js), без цифр и блоков обычного обзора. */
-function renderCyclePage(u) {
-  const key = 'overview:' + u.id;
-  const board = h('div', { class: 'board cy-board' }, h('div', { class: 'cy-loading' }, skeleton()));
-  const actions = h('div', { class: 'row', style: { gap: '8px' } },
-    isSuper() && h('button', { class: 'btn', onclick: () => openNewAppTask(load, u.id) }, icon('plus', 15), h('span', { class: 'btn-label' }, 'Новая задача')),
-    isSuper() && h('button', { class: 'btn primary', onclick: () => openCreateApp(load, u.id) }, icon('plus', 15), h('span', { class: 'btn-label' }, 'Новое приложение')));
-  fill($('#main'), ...unitHeader('overview', [actions]), board);
-  async function load() {
-    try {
-      await swr('cycle:' + u.id, () => Promise.all([call('listApps', { unitId: u.id }), call('listIdeas', {}).catch(() => [])]),
-        ([apps, ideas]) => {
-          if (currentView() !== key) return;
-          S.apps = [...S.apps.filter(a => a.unitId !== u.id), ...apps.map(({ requests, active, ...a }) => a)];
-          import('./cycle.js').then(m => m.renderCycleBoard(board, { apps, ideas: ideas.filter(i => i.unitId === u.id) }));
-        }, { still: () => currentView() === key });
-    } catch (e) { showErr(e); }
-  }
-  S.cycleReload = load;
-  load();
-  onRemote(d => { if (!d.units.length || d.units.includes(u.id)) load(); }, () => currentView() === key);
-}
-
 export async function renderUnitPage() {
   const u = S.board.unit;
-  if (fullCycle(u) && ((me() || {}).access) !== 'rm') return renderCyclePage(u);
   const key = 'overview:' + u.id;
   const page = h('div', { class: 'page unit-page' }, skeleton());
   const actions = h('div', { class: 'row', style: { gap: '8px' } });

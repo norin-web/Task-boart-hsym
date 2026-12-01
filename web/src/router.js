@@ -10,7 +10,7 @@
  *   #/u/:unit[/overview|/apps|/list|/team|/settings][?task=:id] — вкладки юнита; без режима — доска
  *   #/u/:unit/t/:team[?task=:id] — доска команды в юните и кто чем занят
  */
-import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS, ANALYTICS_HIDDEN } from './state.js';
+import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS, ANALYTICS_HIDDEN, fullCycle } from './state.js';
 import { $, h, fill, icon, closeMenu, closeNav, showErr, setBack, skeleton } from './ui.js';
 import { renderSidebar } from './views/sidebar.js';
 import { renderHome } from './views/home.js';
@@ -93,7 +93,7 @@ export function parseLocation() {
   if (path === '/settings' || path === '/admin') return { view: 'settings', tab: new URLSearchParams(query || '').get('tab') || '' };
   const t = /^\/u\/([\w-]+)\/t\/([\w-]+)$/.exec(path);
   if (t) return { unit: t[1], mode: 'board', team: t[2], task: task || null };
-  const m = /^\/u\/([\w-]+)(?:\/(list|settings|overview|apps|team|timeline))?$/.exec(path);
+  const m = /^\/u\/([\w-]+)(?:\/(list|settings|overview|apps|team|timeline|cycle))?$/.exec(path);
   if (m) return { unit: m[1], mode: m[2] || 'board', task: task || null, f: f || null };
   return { view: 'home' };
 }
@@ -246,7 +246,7 @@ export async function render() {
   }
 
   // полная доска — только экранам задач (доска, список, таймлайн) и ссылке на задачу; остальным вкладкам юнита — лёгкая
-  const needFull = ['board', 'list', 'timeline'].includes(r.mode) || !!r.task;
+  const needFull = ['board', 'list', 'timeline', 'cycle'].includes(r.mode) || !!r.task;
   if (!S.board || S.board.unit.id !== r.unit || S.board.partial || (needFull && S.board.lite) || (S.board.foldDone && !foldStages())) {
     rendered = 'loading';
     closePanel();
@@ -264,6 +264,8 @@ export async function render() {
 
   if (r.mode === 'settings' && !isStaff()) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   if (['overview', 'apps'].includes(r.mode) && !seesApps()) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
+  // MVP: обзора нет — «Задачи» главные; «Цикл» — только у MVP
+  if ((r.mode === 'overview' && fullCycle(S.board.unit)) || (r.mode === 'cycle' && !fullCycle(S.board.unit))) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   if (ownTeamsOnly() && (r.mode === 'team' || (r.team && myAccess() === 'member') || (r.team && !((me() || {}).teamIds || []).includes(r.team)))) return navigate({ unit: r.unit, mode: 'board' }, { replace: true });
   const key = r.mode + ':' + r.unit + (r.team ? ':' + r.team : '');
   const fkey = r.f || '';  // фильтр из адреса не входит в ключ экрана (по ключу экраны сверяют, что страница не устарела)
@@ -275,7 +277,7 @@ export async function render() {
     if (r.mode === 'settings') renderSettings(); else if (r.mode === 'overview') renderUnitPage();
     else if (r.mode === 'apps') renderApps({ unitId: r.unit }); else if (r.mode === 'team') renderUnitTeam(); else if (r.mode === 'timeline') renderTimeline(); else renderBoardView();
   }
-  if (r.task && ['board', 'list', 'timeline'].includes(r.mode)) {
+  if (r.task && ['board', 'list', 'timeline', 'cycle'].includes(r.mode)) {
     if (S.panelTaskId !== r.task) openTask(r.task);
   } else {
     closePanel();

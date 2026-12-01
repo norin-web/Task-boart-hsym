@@ -2278,7 +2278,7 @@ export function createBackend(db, opts = {}) {
       const apps = appRows.map(appOut);
       // bare — только сами приложения, без запросов и этапов (поиск, выбор приложений, убранные)
       if (!apps.length || p.bare) return apps;
-      const COLS = 'id,unit_id,num,title,status,assignee_id,due_date,archived,kind,request_type,step,parent_id,app_id,depends_on,fields,created_at,updated_at,done_at,flow_steps,release';
+      const COLS = 'id,unit_id,num,title,status,assignee_id,due_date,archived,kind,request_type,step,parent_id,app_id,depends_on,fields,created_at,updated_at,done_at,flow_steps,release,department_id';
       // id пачками — чтобы адрес запроса не разрастался
       const byChunks = async (ids, build) => {
         const parts = [];
@@ -2296,7 +2296,7 @@ export function createBackend(db, opts = {}) {
         byChunks(appIds, ids => T('tasks').select(COLS).in('app_id', ids).eq('step', 'release').eq('archived', false).order('created_at').order('id')),
       ]);
       const parentIds = (p.full ? reqs : reqs.filter(r => !doneRow(r))).map(r => r.id);
-      const STAGE_COLS = 'id,unit_id,title,status,assignee_id,due_date,kind,step,parent_id,app_id,depends_on,created_at,updated_at';
+      const STAGE_COLS = 'id,unit_id,title,status,assignee_id,due_date,kind,step,parent_id,app_id,depends_on,created_at,updated_at,department_id';
       const kids = parentIds.length ? await byChunks(parentIds, ids => T('tasks').select(STAGE_COLS).in('parent_id', ids).neq('step', 'release').eq('archived', false).order('created_at').order('id')) : [];
       const seenIds = new Set();
       const tasks = [...reqs, ...kids, ...rels].filter(t => (seenIds.has(t.id) ? false : seenIds.add(t.id)));
@@ -2314,7 +2314,7 @@ export function createBackend(db, opts = {}) {
             id: r.id, unitId: r.unit_id, key: U[r.unit_id] ? keyOf(U[r.unit_id], r.num) : '', title: r.title, type: r.request_type,
             assigneeId: r.assignee_id, dueDate: r.due_date, done: doneRow(r), statusKind: kindOfRow(r),
             priority: (json(r.fields, {}) || {})[PRIORITY_FIELD] || '', createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at || '', flowSteps: json(r.flow_steps, []) || [],
-            stages: stages.map(t => ({ id: t.id, unitId: t.unit_id, step: t.step, title: t.title, assigneeId: t.assignee_id, kind: kindOfRow(t),
+            stages: stages.map(t => ({ id: t.id, unitId: t.unit_id, step: t.step, title: t.title, assigneeId: t.assignee_id, departmentId: t.department_id || '', kind: kindOfRow(t),
               dueDate: t.due_date, updatedAt: t.updated_at,
               done: doneRow(t), blocked: !doneRow(t) && (json(t.depends_on, []) || []).some(id => { const d = own.find(x => x.id === id); return d && !doneRow(d); }) })),
             progress: stages.length ? Math.round((done.length / stages.length) * 100) : doneRow(r) ? 100 : 0,
