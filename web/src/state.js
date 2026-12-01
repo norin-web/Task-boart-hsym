@@ -133,8 +133,8 @@ export const deptById = id => (id ? S.departments.find(d => d.id === id) : null)
 /** Участники текущего юнита: [{ personId, departmentId }]. */
 export const members = () => (S.board ? S.board.members : []);
 /** Ключ «MVP-46»; у этапа «в плане» (ещё не открылся, num = 0) — пусто. */
-/** Юнит с видом «Цикл» в «Задачах» и без вкладки «Обзор» (решение владельца 2026-12-01: только MVP). */
-export const fullCycle = u => !!u && String(u.key || '').toUpperCase() === 'MVP';
+/** Юнит без вкладки «Обзор»: «Задачи» первые, клик по юниту — доска (как у MVP; владелец 2026-12-01 — единое правило для всех юнитов). */
+export const fullCycle = u => !!u;
 
 export const taskKey = t => (t._temp ? '…' : t.num === 0 ? '' : S.board.unit.key + '-' + t.num);
 /** Поле-приоритет юнита (одно): варианты по порядку — от низкого к высокому. */

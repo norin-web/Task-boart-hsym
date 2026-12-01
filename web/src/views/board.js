@@ -317,7 +317,7 @@ function filterRest() {
       class: 'link-btn fb-reset', onclick: () => {
         S.filters = freshFilters();
         const s = $('#board-search'); if (s) s.value = '';
-        renderTasks(); drawFilterRest();
+        renderTasks(); drawFilterRest(); drawTypeSwitch();
       },
     }, 'Сбросить')),
   ];
@@ -383,7 +383,8 @@ export function filterTasks(opts = {}) {
     // этап «в плане» на доске не стоит — сюда он попадает, только когда открыт по ссылке из запроса
     if (t.num === 0) return false;
     // «Все задачи · New Apps · Update» (макет B01)
-    if (f.ptype && reqTypeOf(t) !== f.ptype) return false;
+    // на доске Product Team переключателя нет (там свой «Все / Новые / Апдейты / Реджекты») — фильтр типа не действует
+    if (f.ptype && !product && reqTypeOf(t) !== f.ptype) return false;
     // Product Team — продуктовая работа: запросы New App, апдейты и реджекты юнита (не этапы); переключатель «Все / Новые / Апдейты / Реджекты»
     if (product) {
       // запрос на бэкенд от разработчика — тоже работа PM: в Product Team (во «Все»)
@@ -412,7 +413,8 @@ export function filterTasks(opts = {}) {
     if (!qaBack && teamDepts && !teamDepts.has(t.departmentId)) return false;
     if (t.archived && !f.archived) return false;
     if (!opts.withOld && hidingOld() && staleDone(t)) return false;
-    if (f.assignees.length && !f.assignees.includes(t.assigneeId || NO_DEPT)) return false;
+    // у запроса на карточке — люди этапов в работе: фильтр «Исполнитель» находит его и по ним
+    if (f.assignees.length && !f.assignees.includes(t.assigneeId || NO_DEPT) && !(t.kind === 'request' && stageAssignees(t).some(id => f.assignees.includes(id)))) return false;
     if (f.depts.length && !f.depts.includes(t.departmentId)) return false;
     if (f.overdue && !isOverdue(t, today)) return false;
     if (f.open && taskDone(t)) return false;
@@ -502,7 +504,7 @@ function moreButton(col, total, shown) {
 /** Доска команды или фильтр: число выполненных в базе — по всему юниту, здесь его не показываем. */
 const narrowed = () => {
   const f = S.filters;
-  return !!(S.route.team || f.q || f.assignees.length || f.depts.length || f.opts.length || f.app || f.overdue);
+  return !!(S.route.team || f.q || f.assignees.length || f.depts.length || f.opts.length || f.app || f.overdue || f.ptype);
 };
 
 /**
@@ -714,7 +716,7 @@ function requestsBlock(t) {
   if (!rows.length) return null;
   const doneN = rows.filter(r => r.done).length;
   const box = h('div', { class: 'card-reqs' + (REQ_OPEN.has(t.id) ? '' : ' folded') });
-  const head = h('button', { class: 'card-reqs-head', 'aria-expanded': String(REQ_OPEN.has(t.id)), onclick: e => {
+  const head = h('button', { class: 'card-reqs-head', 'aria-expanded': String(REQ_OPEN.has(t.id)), onkeydown: e => e.stopPropagation(), onclick: e => {
     e.stopPropagation();
     REQ_OPEN.has(t.id) ? REQ_OPEN.delete(t.id) : REQ_OPEN.add(t.id);
     box.classList.toggle('folded', !REQ_OPEN.has(t.id));
@@ -742,6 +744,11 @@ function cardTitle(title) {
   if (type.length > 48) type = type.slice(0, 46).trimEnd() + '…';
   if (type === p.type && p.type.length <= 48) return title;
   return p.app + (type ? ` - [${type}]` : '') + (p.dept ? ` - ${p.dept}` : '');
+}
+
+/** Исполнители открытых этапов запроса (что сейчас в работе) — для фильтра «Исполнитель». */
+function stageAssignees(r) {
+  return S.board.tasks.filter(x => x.parentId === r.id && x.num !== 0 && !x.archived && !taskDone(x) && x.assigneeId).map(x => x.assigneeId);
 }
 
 export function taskCard(t, inLane, env = boardEnv()) {

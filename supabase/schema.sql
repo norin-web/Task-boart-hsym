@@ -3484,8 +3484,10 @@ begin
   select c ->> 'id' into v_prog from jsonb_array_elements(cols) c where c ->> 'kind' = 'progress' and c ->> 'id' <> 'review' and c ->> 'id' <> 'rework' limit 1;
   select c ->> 'id' into v_rev from jsonb_array_elements(cols) c where c ->> 'id' = 'review' limit 1;
   -- колонка «Реджект» (если у юнита есть): приложение с реджектом Apple стоит в ней, пока релиз не отправят снова (владелец, 2026-12-01)
-  select c ->> 'id' into v_rej from jsonb_array_elements(cols) c
-   where lower(c ->> 'id') like 'reject%' or lower(c ->> 'name') like 'реджект%' or lower(c ->> 'name') like 'reject%' limit 1;
+  -- точно по id или имени (не «Rejected design» и не «Реджект-ревью»), первая по порядку колонок
+  select c ->> 'id' into v_rej from jsonb_array_elements(cols) with ordinality x(c, i)
+   where lower(c ->> 'id') in ('reject', 'rejected', 'rejects') or lower(trim(c ->> 'name')) in ('реджект', 'реджекты', 'reject', 'rejected', 'rejects')
+   order by i limit 1;
   select exists (select 1 from tasks s join units su on su.id = s.unit_id, jsonb_array_elements(su.settings -> 'columns') c
                   where s.parent_id = r.id and not s.archived and c ->> 'id' = s.status and c ->> 'kind' <> 'todo') into started;
   select exists (select 1 from tasks s where s.parent_id = r.id and not s.archived and s.step = 'release' and s.release ->> 'phase' = 'submitted') into sent;
@@ -3838,8 +3840,11 @@ begin
       when be.open > 0 then 'open' else 'done' end,
     -- с какого момента висит (метки «· N д», 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа
     'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''),
-    -- кто делает (строки «Запросы» на карточке)
-    'accountWho', coalesce(acc.who, ''), 'textsWho', coalesce(tx.who, ''), 'backendWho', coalesce(be.who, ''))
+    -- кто делает (строки «Запросы» на карточке): только CEO, PM и RM — сами этапы «Аккаунт», «Тексты», «Backend»
+    -- сотруднику и лиду не видны, их исполнителей функция (security definer) наружу им не отдаёт
+    'accountWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(acc.who, '') else '' end,
+    'textsWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(tx.who, '') else '' end,
+    'backendWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(be.who, '') else '' end)
     from st
     left join tasks r on r.id = st.req
     cross join lateral (select count(*) n, count(*) filter (where task_done(a.id)) done,
