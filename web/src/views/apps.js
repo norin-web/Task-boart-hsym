@@ -1476,6 +1476,10 @@ export async function runStoreCheck(apps, onStep) {
 }
 /** Раскрыт ли список «не проверено» (переживает перерисовку блока после ручной отметки). */
 const UC_OPEN = { on: false };
+/** Раскрыт ли список «в сторе без ссылки». */
+const NL_OPEN = { on: false };
+/** В сторе (статус App Store или «На кнопке»), но без ссылки на App Store — автопроверка их не видит. */
+const noLinkApps = apps => apps.filter(a => !a.archived && !appStoreUrl(a) && (a.status === 'button' || (appStatusById(a.status) || {}).kind === 'live'));
 
 /**
  * Блок «Проверка App Store»: когда проверяли, сколько открывается, «Обновить»; ниже — приложения, которых нет в сторе
@@ -1498,9 +1502,21 @@ export function storeCheckBlock(apps, reload, { compact = false } = {}) {
     ucBtn.setAttribute('aria-expanded', String(open));
     if (open) fill(ucBox, uncheckedRows(uncheckedList, reload));
   } }, `не проверено ${unchecked}`);
+  // «без ссылки N»: в сторе / на кнопке, а ссылки нет — их нет в «из N» (владелец 2026-12-02)
+  const noLink = noLinkApps(apps);
+  const nlOpen = noLink.length > 0 && NL_OPEN.on;
+  const nlBox = h('div', { class: 'sc-gone sc-nolink', hidden: !nlOpen }, nlOpen && noLinkRows(noLink, reload));
+  const nlBtn = noLink.length > 0 && h('button', { class: 'link-btn sc-uc-btn', 'aria-expanded': String(nlOpen),
+    title: 'Статус App Store или «На кнопке», но ссылки на стор нет — проверка их не видит', onclick: () => {
+      const open = nlBox.hidden;
+      NL_OPEN.on = open;
+      nlBox.hidden = !open;
+      nlBtn.setAttribute('aria-expanded', String(open));
+      if (open) fill(nlBox, noLinkRows(noLink, reload));
+    } }, `в сторе без ссылки ${noLink.length}`);
   const status = h('span', { class: 'muted sc-sub' },
     !withLink.length ? 'Нет приложений со ссылкой на App Store'
-      : last ? [`проверено ${relTime(last)} · открываются ${withLink.length - gone.length - unchecked} из ${withLink.length}`, unchecked ? [' · ', ucBtn] : null]
+      : last ? [`проверено ${relTime(last)} · открываются ${withLink.length - gone.length - unchecked} из ${withLink.length}`, unchecked ? [' · ', ucBtn] : null, nlBtn ? [' · ', nlBtn] : null]
         : `${withLink.length} ${plural(withLink.length, ['приложение', 'приложения', 'приложений'])} со ссылкой — ещё не проверяли`);
   // ручная проверка идёт из браузера, с адреса человека, — по умолчанию скрыта, показ включает CEO (Настройки → Приложения)
   const btn = S.storeManualCheck && h('button', { class: 'btn sm', disabled: !withLink.length || !seesApps(),
@@ -1525,7 +1541,7 @@ export function storeCheckBlock(apps, reload, { compact = false } = {}) {
           gone.length > 0 && h('button', { class: 'sc-gone-chip' + (open ? ' open' : ''), 'aria-expanded': String(open), onclick: () => { LS.set('storeGoneOpenHome', !open); draw(); } },
             icon('alert', 14), 'Нет в App Store: ' + gone.length, h('span', { class: 'sc-chip-chev' }, icon('chevron', 13))),
           btn),
-        open && h('div', { class: 'sc-gone' }, goneRows(gone, reload)), ucBox);
+        open && h('div', { class: 'sc-gone' }, goneRows(gone, reload)), ucBox, nlBox);
     };
     draw();
     return h('section', { class: 'sc-section' }, box);
@@ -1535,7 +1551,7 @@ export function storeCheckBlock(apps, reload, { compact = false } = {}) {
       h('img', { src: appStoreSvg, alt: '', width: 22, height: 22 }),
       h('span', { class: 'sc-title' }, h('b', null, 'Проверка App Store'), status),
       h('span', { class: 'spacer' }), btn),
-    ucBox,
+    ucBox, nlBox,
     gone.length > 0 && goneList(gone, reload));
 }
 
@@ -1545,6 +1561,14 @@ const goneRows = (gone, reload) => gone.map(a => h('div', { class: 'sc-row' },
     h('span', { class: 'ap-names' }, h('b', null, a.name), a.storeName && h('small', { class: 'muted' }, a.storeName))),
   h('span', { class: 'muted sc-unit' }, (unitById(a.unitId) || {}).name || ''),
   h('a', { class: 'btn ghost sm', href: safeUrl(appStoreUrl(a)), target: '_blank', rel: 'noopener', title: 'Проверить ссылку вручную' }, 'Открыть ссылку', icon('arrowUpRight', 13))));
+
+/** В сторе без ссылки: приложение (клик — карточка), статус, юнит, «Добавить ссылку» — карточка приложения. */
+const noLinkRows = (list, reload) => list.map(a => h('div', { class: 'sc-row' },
+  h('button', { class: 'sc-app', onclick: () => openAppCard(a, reload) }, appIcon(a, 'sm'),
+    h('span', { class: 'ap-names' }, h('b', null, a.name),
+      h('small', { class: 'muted' }, `${(appStatusById(a.status) || {}).name || 'App Store'} · нет ссылки на App Store`))),
+  h('span', { class: 'muted sc-unit' }, (unitById(a.unitId) || {}).name || ''),
+  h('button', { class: 'btn ghost sm', onclick: () => openAppCard(a, reload) }, icon('link', 13), 'Добавить ссылку')));
 
 /** Не проверенные: почему — в ссылке нет номера приложения (автопроверка такие пропускает) или очередь ещё не дошла. */
 const uncheckedRows = (list, reload) => list.map(a => {

@@ -3173,7 +3173,7 @@ a.bug-title:hover { text-decoration: underline; }
 .rd-link-chip .brand-ic { flex-shrink: 0; }
 .rd-lchip { display: flex; align-items: center; min-width: 0; }
 .sc-uc-btn { font: inherit; font-size: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 2px; padding: 0; }
-.sc-gone.sc-unchecked, .store-check.compact .sc-gone.sc-unchecked { margin-top: 10px; background: var(--surface-2); border-top: 0; border-radius: 10px; }
+.sc-gone.sc-unchecked, .store-check.compact .sc-gone.sc-unchecked, .sc-gone.sc-nolink, .store-check.compact .sc-gone.sc-nolink { margin-top: 10px; background: var(--surface-2); border-top: 0; border-radius: 10px; }
 .sc-why.bad { color: #b45309; }
 .ap-more { display: flex; margin: 8px auto 12px; }
 /* Доска: «Показать ещё» под длинной колонкой */
@@ -3797,3 +3797,4 @@ body:not(.login-page) { height: 100vh; overflow: hidden; }
 /* «не проверено»: справа ещё ручная отметка «Проверено» */
 .sc-unchecked .sc-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 @media (max-width: 720px) { .sc-unchecked .sc-row { grid-template-columns: minmax(0, 1fr) auto auto; } .sc-unchecked .sc-row .sc-unit { display: none; } }
+@media (max-width: 720px) { .sc-nolink .sc-row .sc-unit { display: none; } }
