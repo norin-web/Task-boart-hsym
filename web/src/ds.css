@@ -3611,6 +3611,13 @@ body.sb-collapsed #sidebar .unit-badge { margin: 0 auto; }
   #sidebar { border-radius: 0; }
   #main { height: 100vh; }
 }
+/* Панель задачи — под новый сайдбар (280 / 80, без полей): со всех сторон отступ 12, все углы скруглены
+   (было left 278 — заезжала на сайдбар, справа 6 и острые углы; владелец 2026-12-02) */
+@media (min-width: 901px) {
+  .panel:not(.unit-panel), .panel.center:not(.unit-panel) { top: 12px; bottom: 12px; left: 292px; right: 12px; height: auto; border-radius: var(--r-shell); }
+  body.sb-collapsed .panel:not(.unit-panel), body.sb-collapsed .panel.center:not(.unit-panel) { left: 92px; }
+  .panel.unit-panel:not(.center) { top: 12px; bottom: 12px; right: 12px; }
+}
 /* линии над «Юниты» и под списком юнитов — как в макете */
 #sidebar .nav-section { border-top: 1px solid var(--sidebar-border, #2A3050); margin-top: 8px; padding-top: 16px; height: auto; }
 #sidebar .nav-units { border-bottom: 1px solid var(--sidebar-border, #2A3050); padding-bottom: 12px; margin-bottom: 4px; }
