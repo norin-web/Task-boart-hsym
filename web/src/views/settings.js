@@ -367,7 +367,8 @@ export function guestSection({ onChange } = {}) {
   const leads = () => b.members.map(m => personById(m.personId)).filter(p => p && p.active && p.access === 'lead');
   const leadOf = id => (zones ? Object.keys(zones).find(l => zones[l].includes(id)) || '' : '');
   const posOptions = cur => activeDepts().map(d => h('option', { value: d.id, selected: d.id === cur }, d.name));
-  const leadOptions = cur => [h('option', { value: '' }, 'Никто'), ...leads().map(p => h('option', { value: p.id, selected: p.id === cur }, p.name))];
+  // без лида участника ведёт CEO (видит и назначает всем) — так и подписано, а не «Никто»
+  const leadOptions = cur => [h('option', { value: '' }, (personById(S.meId) || {}).name ? `${personById(S.meId).name} · CEO` : 'CEO'), ...leads().map(p => h('option', { value: p.id, selected: p.id === cur }, p.name))];
   const has = (p, pos) => p && (p.positionIds || [p.positionId]).includes(pos);
   const save = async (p, patch) => { Object.assign(p, await send('updatePerson', { id: p.id, ...patch })); changed(); };
   const changed = () => (onChange ? onChange() : draw());
@@ -375,7 +376,8 @@ export function guestSection({ onChange } = {}) {
   const addDialog = () => {
     const name = h('input', { class: 'inp', placeholder: 'Например, iOS-разработчик', maxlength: 80 });
     const pos = h('select', { class: 'inp' }, posOptions(deptById('d_ios') ? 'd_ios' : (activeDepts()[0] || {}).id));
-    const pickLead = () => (leads().find(l => has(l, pos.value)) || leads()[0] || {}).id || '';
+    // лид с этой позицией; нет такого — ведёт CEO (не первый попавшийся лид)
+    const pickLead = () => (leads().find(l => has(l, pos.value)) || {}).id || '';
     const lead = h('select', { class: 'inp' }, leadOptions(pickLead()));
     pos.addEventListener('change', () => { lead.value = pickLead(); });
     modal({

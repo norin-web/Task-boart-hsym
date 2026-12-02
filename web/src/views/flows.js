@@ -25,10 +25,13 @@ export function flowSection(unit) {
     steps = (flows[t] || []).map(x => ({ ...x, dependsOn: [...x.dependsOn] }));
     dirty = false;
     dirtyNote.hidden = true;
+    saveBtn.disabled = true;
     draw();
   };
   const dirtyNote = h('span', { class: 'muted fl-dirty', hidden: true }, 'Есть несохранённые изменения');
-  const touch = () => { dirty = true; dirtyNote.hidden = false; drawHead(); };
+  // «Сохранить флоу» активна только при несохранённых изменениях
+  const saveBtn = h('button', { class: 'btn primary sm', disabled: true, onclick: () => save(saveBtn) }, 'Сохранить флоу');
+  const touch = () => { dirty = true; dirtyNote.hidden = false; saveBtn.disabled = false; drawHead(); };
   const head = h('div');
   const drawHead = () => fill(head,
     h('div', { class: 'section-head', style: { marginBottom: '4px' } }, h('h2', null, 'Флоу задач CEO'),
@@ -99,7 +102,7 @@ export function flowSection(unit) {
       pick(type);
       toast(`Флоу «${REQUEST_TYPES[type]}» сохранён`);
     } catch (e) { showErr(e); }
-    btn.disabled = false;
+    btn.disabled = !dirty;
   };
   const resetToDefault = async () => {
     try { steps = ((await call('getFlows', {}))[type] || []).map(x => ({ ...x, dependsOn: [...x.dependsOn] })); touch(); draw(); } catch (e) { showErr(e); }
@@ -111,7 +114,7 @@ export function flowSection(unit) {
       h('button', { class: 'btn ghost sm', title: 'Подставить флоу студии по умолчанию (сохранится после «Сохранить флоу»)', onclick: resetToDefault }, icon('refresh', 13), 'Как по умолчанию'),
       h('span', { class: 'spacer' }),
       dirtyNote,
-      h('button', { class: 'btn primary sm', onclick: e => save(e.currentTarget) }, 'Сохранить флоу')));
+      saveBtn));
   load();
   return box;
 }

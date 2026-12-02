@@ -1317,8 +1317,9 @@ export function openCreateApp(onDone, unitId) {
 }
 
 /** «В разработке», но без задач (добавлены списком): на доске их нет — CEO ставит в работу. apps — из listApps (с requests). */
-/** Приложения без задач (добавлены уже в работе или в сторе): на досках и у людей их нет — CEO разносит по этапам. apps — из listApps (с requests). */
-export const idleApps = apps => apps.filter(a => !a.archived && !(a.requests || []).length);
+/** Приложения без задач, которые ещё не в сторе: на досках и у людей их нет — CEO разносит по этапам. apps — из listApps (с requests).
+ *  Уже в App Store без задач — норма (владелец 2026-12-02), их не считаем. */
+export const idleApps = apps => apps.filter(a => !a.archived && !(a.requests || []).length && (appStatusById(a.status) || {}).kind !== 'live');
 
 /** Где сейчас приложение: этапы для «Разнести по этапам». */
 const PLACE = [['new', 'Новое — PM разложит'], ['design', 'Дизайн'], ['ready', 'Готово к разработке'], ['dev', 'Разработка'], ['qa', 'Тесты'], ['release', 'Релиз — передать RM'], ['store', 'Уже в сторе — всё готово']];

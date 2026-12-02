@@ -259,10 +259,11 @@ export function renderUnitTeam() {
             'зона' + ((zones[p.id] || []).length ? ' · +' + zones[p.id].length : ''))),
         h('span', { class: 'team-load' }, n ? `${n} ${plural(n, ['задача', 'задачи', 'задач'])}` : null,
           late > 0 && h('span', { class: 'warn-text' }, ` · просрочено ${late}`),
-          canEdit && (p.access === 'moderator' ? isSuper() : p.access !== 'superadmin') && h('button', { class: 'icon-btn sm', type: 'button', title: p.access === 'moderator' ? 'Убрать PM из юнита' : 'Убрать из команды', 'aria-label': 'Убрать ' + p.name + ' из команды', onclick: () => removeMember(p) }, icon('x', 14))));
+          canEdit && (['moderator', 'superadmin'].includes(p.access) ? isSuper() : true) && h('button', { class: 'icon-btn sm', type: 'button', title: p.access === 'moderator' ? 'Убрать PM из юнита' : 'Убрать из команды', 'aria-label': 'Убрать ' + p.name + ' из команды', onclick: () => removeMember(p) }, icon('x', 14))));
     };
     const head = () => h('div', { class: 'team-head' }, h('span', null, 'Человек'), h('span', null, 'Позиция'), h('span', null, 'Команды'), h('span', null, 'Роль'), h('span', null, 'Задачи в юните'));
-    const isPm = x => ['moderator', 'superadmin'].includes(x.p.access);
+    // CEO в блоке PM — только если он ответственный за юнит; добавил себя участником — в «Команде»
+    const isPm = x => x.p.access === 'moderator' || (x.p.access === 'superadmin' && u.pmId === x.p.id);
     const pms = rows.filter(isPm), crew = rows.filter(x => !isPm(x));
     const block = (title, list) => list.length > 0 && h('section', null,
       h('div', { class: 'section-head' }, h('h2', null, title, h('span', { class: 'muted sec-n' }, list.length))),

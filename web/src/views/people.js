@@ -503,7 +503,8 @@ export function addMemberDialog(unitId) {
   return new Promise(resolve => {
     const unit = unitById(unitId) || (S.board && S.board.unit);
     const inTeam = new Set(S.board && S.board.unit.id === unitId ? S.board.members.map(m => m.personId) : (unit && unit.members) || []);
-    const candidates = S.people.filter(p => p.active && !inTeam.has(p.id) && (isSuper() ? ['member', 'lead', 'rm', 'moderator'] : ['member', 'lead', 'rm']).includes(p.access));
+    // CEO может добавить себя (сам ведёт позицию, например дизайн) — владелец 2026-12-02
+    const candidates = S.people.filter(p => p.active && !inTeam.has(p.id) && ((isSuper() ? ['member', 'lead', 'rm', 'moderator'] : ['member', 'lead', 'rm']).includes(p.access) || (isSuper() && p.id === S.meId)));
     if (!candidates.length) {
       toast(isStaff() ? 'Все участники уже в команде. Новых людей добавляют в «Люди и доступы».' : 'Нет доступных людей');
       return resolve(null);
