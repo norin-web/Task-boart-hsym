@@ -4,7 +4,7 @@
  *   Студия: CEO и PM — люди и доступы, юниты, автоматизации, журнал; CEO — приложения; CEO и RM — релизы.
  * Раздел студии рисует admin.js (renderStudio), редакторы приложений и релизов открываются своими окнами.
  */
-import { S, LS, me, isStaff, isSuper, isDev, myAccess, ACCESS_LABELS, deptById, plural } from '../state.js';
+import { S, LS, me, isStaff, isSuper, isDev, myAccess, ACCESS_LABELS, deptById, plural, ANALYTICS_HIDDEN } from '../state.js';
 import { $, h, icon, avatar, topbar, fill, showErr, toast, modal } from '../ui.js';
 import { send, call } from '../api.js';
 import { link, currentView, rerender, navigate } from '../router.js';
@@ -28,8 +28,8 @@ const PERSONAL_ALL = [
 ];
 /** Разработчик (из своего аккаунта) предложения не шлёт — входящие у него на странице режима разработчика. */
 const devInbox = () => isDev() && S.meId === S.realMeId;
-/** Личные разделы: «Графики» — у тех, у кого есть аналитика (CEO и PM); «Инфо-лист» — кому его включил CEO. */
-const personal = () => PERSONAL_ALL.filter(t => (t[0] !== 'charts' || isSuper()) && (t[0] !== 'infolist' || hasInfoList() || isSuper()) && (t[0] !== 'feedback' || !devInbox()));
+/** Личные разделы: «Графики» — у CEO, пока аналитика включена (ANALYTICS_HIDDEN); «Инфо-лист» — кому его включил CEO. */
+const personal = () => PERSONAL_ALL.filter(t => (t[0] !== 'charts' || (isSuper() && !ANALYTICS_HIDDEN)) && (t[0] !== 'infolist' || hasInfoList() || isSuper()) && (t[0] !== 'feedback' || !devInbox()));
 
 /** Разделы студии, доступные вошедшему. */
 const studio = () => [
