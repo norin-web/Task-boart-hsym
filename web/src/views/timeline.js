@@ -2,7 +2,7 @@
  * Таймлайн юнита (макет 27): задачи полосами по дням — от создания до срока. Четыре недели, шаг — неделя.
  * Вид доски юнита: переключатель «Доска / Список / Таймлайн» (#/u/:id/timeline).
  */
-import { S, appById, personById, colById, deptById, colColor, todayStr, taskKey, taskDone, fmtDate } from '../state.js';
+import { S, appById, personById, colById, deptById, colColor, todayStr, taskKey, taskDone, fmtDate, TIMELINE_HIDDEN } from '../state.js';
 import { $, h, icon, avatar, statusIcon, fill } from '../ui.js';
 import { link } from '../router.js';
 
@@ -26,7 +26,7 @@ let shift = 0; // недель от текущей
 export function viewSwitch(active) {
   const u = S.board.unit;
   const item = (mode, label, ic) => link({ unit: u.id, mode }, { class: 'vs-item' + (active === mode ? ' on' : '') }, icon(ic, 14), label);
-  return h('nav', { class: 'view-switch', 'aria-label': 'Вид' }, item('board', 'Доска', 'board'), item('list', 'Список', 'list'), item('timeline', 'Таймлайн', 'calendar'));
+  return h('nav', { class: 'view-switch', 'aria-label': 'Вид' }, item('board', 'Доска', 'board'), item('list', 'Список', 'list'), !TIMELINE_HIDDEN && item('timeline', 'Таймлайн', 'calendar'));
 }
 
 export function renderTimeline() {

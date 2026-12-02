@@ -10,7 +10,7 @@
  *   #/u/:unit[/overview|/apps|/list|/team|/settings][?task=:id] — вкладки юнита; без режима — доска
  *   #/u/:unit/t/:team[?task=:id] — доска команды в юните и кто чем занят
  */
-import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS, ANALYTICS_HIDDEN, fullCycle } from './state.js';
+import { S, me, isStaff, isSuper, myAccess, loadBoardView, freshFilters, ceoDefault, seesApps, ownTeamsOnly, LS, ANALYTICS_HIDDEN, TIMELINE_HIDDEN, fullCycle } from './state.js';
 import { $, h, fill, icon, closeMenu, closeNav, showErr, setBack, skeleton } from './ui.js';
 import { renderSidebar } from './views/sidebar.js';
 import { renderHome } from './views/home.js';
@@ -245,6 +245,7 @@ export async function render() {
     return;
   }
 
+  if (r.mode === 'timeline' && TIMELINE_HIDDEN) return navigate({ ...r, mode: 'board' }, { replace: true });
   // полная доска — только экранам задач (доска, список, таймлайн) и ссылке на задачу; остальным вкладкам юнита — лёгкая
   const needFull = ['board', 'list', 'timeline', 'cycle'].includes(r.mode) || !!r.task;
   if (!S.board || S.board.unit.id !== r.unit || S.board.partial || (needFull && S.board.lite) || (S.board.foldDone && !foldStages())) {
