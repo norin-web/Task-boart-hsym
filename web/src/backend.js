@@ -9,6 +9,7 @@ import { DEV_QUESTIONS } from './devform.js';
 import { cleanChart, METRIC_KIND } from './chartdefs.js';
 import { stickerOf, STICKERS, canSendSticker } from './stickers.js';
 import { typeLabel, requestTitle, stageTitle, deptName, parseTitle, stageName } from './naming.js';
+import { stageDef } from './stages.js';
 
 export const KINDS = ['todo', 'progress', 'done'];
 const KIND_COUNT_KEY = { todo: 'todo', progress: 'in_progress', done: 'done' };
@@ -3087,8 +3088,7 @@ export function createBackend(db, opts = {}) {
       if (r.kind !== 'request') fail('Этап добавляется в запрос');
       // этап ищем во флоу запроса, потом во флоу New App (например, «Метаданные» в апдейт — рефактор меты)
       const all_ = await flows(r.unit_id);
-      const flow = [all_[r.request_type] || [], DEFAULT_FLOWS[r.request_type] || [], all_.new_app || [], DEFAULT_FLOWS.new_app].find(f => f.some(x => x.key === p.key)) || [];
-      const def = flow.find(x => x.key === p.key) || fail('Такого этапа нет во флоу');
+      const { flow, def } = stageDef(all_, DEFAULT_FLOWS, r.request_type, p.key) || fail('Такого этапа нет во флоу');
       if (def.release) fail('Релиз уже есть в разложенном запросе');
       const stages = (await run(T('tasks').select('id,step,status,depends_on,archived').eq('parent_id', r.id).eq('kind', 'stage'))).filter(x => !x.archived);
       if (!stages.length) fail('Запрос ещё не разложен — этапы выбираются в окне разбивки');

@@ -17,6 +17,7 @@ import { attachMentions } from './mention.js';
 import { shotsStrip } from './shots.js';
 import { STICKERS, stickerOf, stickerText, stickersFor } from '../stickers.js';
 import { stageName, isRejectTitle, parseTitle } from '../naming.js';
+import { stageOptions } from '../stages.js';
 
 /* ================= Панель задачи ================= */
 
@@ -396,11 +397,8 @@ function flowBlock(t) {
     const reqId = req.id, unitId = req.unit ? req.unit.id : t.unitId, type = req.requestType || t.requestType;
     let flows;
     try { flows = await call('getFlows', { unitId }); } catch (e) { return showErr(e); }
-    // этапы своего флоу и New App (например, «Метаданные» в апдейт), плюс интеграция
-    const flow = [];
-    for (const x of [...(flows[type] || []), ...(flows.new_app || []), { key: 'integr', title: 'Интеграция' }]) if (!flow.some(y => y.key === x.key)) flow.push(x);
-    const has = new Set(stages.map(n => n.step));
-    const add = flow.filter(x => !x.release && !has.has(x.key));
+    // этапы своего флоу и New App (например, «Метаданные» в апдейт), плюс интеграция — без повторов по ключу и названию
+    const add = stageOptions(flows, type, stages.map(n => ({ step: n.step, name: stageName(n.title) })));
     const del = stages.filter(n => n.step !== 'release' && n.statusKind !== 'done');
     const name = n => stageName(n.title);
     // кто заполняет опросник перед релизом: разработчик или лид на интеграции
@@ -413,7 +411,11 @@ function flowBlock(t) {
       integ && { label: 'Лид на интеграции', icon: formOnInteg ? 'check' : null, action: () => !formOnInteg && setForm('integr') },
       add.length > 0 && { title: 'Добавить этап' },
       ...add.map(x => ({ label: x.title, icon: 'plus', action: () => send('addStage', { requestId: reqId, key: x.key })
-        .then(() => { toast(`Этап «${x.title}» добавлен`); reload(); }).catch(showErr) })),
+        .then(n => {
+          const who = n && personById(n.assigneeId);
+          toast(`Этап «${x.title}» добавлен · ${who ? who.name : 'без исполнителя'}`);
+          reload();
+        }).catch(showErr) })),
       del.length > 0 && { title: 'Убрать этап' },
       ...del.map(n => ({ label: name(n), icon: 'x', action: async () => {
         if (!(await confirmDlg('Этап и его подзадачи уйдут в архив и пропадут с досок исполнителей. Следующие этапы перестанут его ждать.', { title: `Убрать этап «${name(n)}»?`, ok: 'Убрать', danger: true }))) return;
