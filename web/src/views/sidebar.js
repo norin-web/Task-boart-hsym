@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs';
-import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess, ANALYTICS_HIDDEN, fullCycle } from '../state.js';
+import { S, LS, byOrder, openCount, me, unitById, personById, activeTeams, isStaff, isSuper, ceoMode, ceoDefault, isDev, ACCESS_LABELS, seesApps, ownTeamsOnly, myAccess, seesReleases, ANALYTICS_HIDDEN, fullCycle } from '../state.js';
 import { $, h, icon, avatar, menu, closeMenu, showErr, fill, confirmDlg, setBell } from '../ui.js';
 import { call, send } from '../api.js';
 import { link, navigate, rerender, sectionRoute } from '../router.js';
@@ -187,6 +187,7 @@ function drawSidebar() {
     h('div', { class: 'nav-scroll' },
       h('button', { class: 'search-btn', onclick: openPalette }, icon('search', 15), h('span', null, 'Поиск'), h('kbd', null, isMac ? '⌘K' : 'Ctrl K')),
       navLink({ view: 'home' }, person && person.access === 'rm' ? 'rocket' : 'home', staff ? 'Дашборд' : person && person.access === 'rm' ? 'Релизы' : 'Мой дашборд'),
+      ceo && seesReleases() && navLink({ view: 'releases' }, 'rocket', 'Релизы'),
       seesApps() && navLink({ view: 'apps' }, 'app', 'Приложения'),
       staff && !ceoDefault() && navLink({ view: 'ready' }, 'rows', 'Сводка', readyCount()),
       ceo && navLink({ view: 'backlog' }, 'layers', 'Бэклог'),
