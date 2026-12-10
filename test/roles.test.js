@@ -1613,3 +1613,26 @@ test('open_task_ids — только про видимые задачи и их 
   const ghost = { uid: '00000000-0000-4000-8000-000000000099', email: 'ghost@x.ru' };
   assert.deepEqual(await open(ghost, [t3.id]), []);
 });
+
+test('CEO направления релизов видит очередь и ревью RM во всех юнитах', async () => {
+  const api = await setup();
+  try {
+    const { admin, designer, A, B } = await team(api);
+    await api('updatePerson', { id: admin.id, direction: 'release' });
+    const rm = await api('createPerson', { name: 'Танк', email: 'release@example.test', access: 'rm', positionId: 'd_release' });
+    const tasks = [];
+    for (const unit of [A, B]) {
+      await api('setMember', { unitId: unit.id, personId: rm.id });
+      const { app } = await api('createApp', { name: 'Release ' + unit.key, unitId: unit.id, noRequest: true });
+      const task = await api('createTask', { unitId: unit.id, title: 'Релиз', appId: app.id, kind: 'stage', step: 'release', assigneeId: rm.id, departmentId: 'd_release' });
+      tasks.push(task);
+    }
+    await api.pg.query('update tasks set release = $1 where id = $2', [JSON.stringify({ phase: 'submitted', submittedAt: new Date().toISOString() }), tasks[1].id]);
+    const d = await api.as(admin, () => api('getRmDashboard', {}));
+    assert.deepEqual(d.queue.map(t => t.id), [tasks[0].id]);
+    assert.deepEqual(d.review.map(t => t.id), [tasks[1].id]);
+    assert.ok([...d.queue, ...d.review].every(t => t.assigneeId === rm.id));
+    const hidden = await api.as(designer, () => api('getRmDashboard', {}));
+    assert.equal(hidden.queue.length + hidden.review.length, 0);
+  } finally { await api.pg.close(); }
+});

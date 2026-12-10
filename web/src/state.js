@@ -356,3 +356,6 @@ export const DIRECTIONS = [['', 'Без направления'], ['design', 'Д
 const DIR_BY_POS = { d_design: 'design', d_aso: 'meta', d_release: 'release' };
 /** Моё направление: явное поле CEO (people.direction), иначе — по основной позиции. */
 export const myDirection = () => { const p = me() || {}; return p.direction || DIR_BY_POS[p.positionId] || ''; };
+
+/** Релиз-менеджер и CEO направления релизов используют один экран. */
+export const seesReleases = () => myAccess() === 'rm' || (isSuper() && me()?.direction === 'release');

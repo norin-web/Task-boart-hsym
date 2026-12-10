@@ -19,17 +19,20 @@ import { onRemote } from '../live.js';
 const days = iso => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5));
 
 export async function renderRmHome() {
+  const view = currentView();
   const page = h('div', { class: 'page ceo-page rm-page' }, skeleton());
+  const still = () => page.isConnected && currentView() === view;
   const date = (() => { const t = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); })();
   fill($('#main'),
     topbar([h('div', { class: 'screen-head' }, h('div', { class: 'screen-date' }, date), h('h1', { class: 'screen-title' }, 'Релизы'))], [
       h('button', { class: 'btn', title: 'Блоки и порядок дашборда', onclick: () => edit() }, icon('layers', 14), 'Настроить')]),
     h('div', { class: 'view-body' }, page));
   async function load() {
+    if (!still()) return;
     try {
       await swr('rm-home', () => Promise.all([call('getRmDashboard', {}), call('getReleaseHistory', { result: 'live' }), loadNotes()]),
-        ([a, b]) => { d = a; live = b; draw(); }, { still: () => currentView() === 'home' });
-    } catch (e) { showErr(e); }
+        ([a, b]) => { d = a; live = b; draw(); }, { still });
+    } catch (e) { if (still()) showErr(e); }
   }
   let d;
   let live;
@@ -83,10 +86,11 @@ export async function renderRmHome() {
   async function reject(x) {
     let no = 0;
     try { no = (await call('getRelease', { taskId: x.id })).nextRejectNo; } catch { /* номер присвоит база */ }
+    if (!still()) return;
     openRejectForm({ id: x.id, title: x.title }, x.app ? x.app.name : x.title, no, load);
   }
   load();
-  onRemote(() => load(), () => currentView() === 'home'); // живые обновления
+  onRemote(() => load(), still); // живые обновления
 }
 
 /** Секция релизов: строки — приложение, релиз, состояние, исполнитель и действия. */
