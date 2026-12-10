@@ -7,7 +7,7 @@ import { $, h, icon, avatar, topbar, showErr, fill, menu, modal, field, emptyBlo
 import { call, send } from '../api.js';
 import { currentView, link } from '../router.js';
 import { peekTask } from './task.js';
-import { openAppById, openCreateApp, openImportApps, storeCheckBlock, appStatusCell, openNewAppTask, appIcon, prioTag, stageDots, statusPill, appPm } from './apps.js';
+import { openAppById, openCreateApp, openImportApps, storeCheckBlock, appStatusCell, openNewAppTask, appIcon, prioTag, stageDots, statusPill, appPm, sendRelease } from './apps.js';
 import { newsBlock, loadNotes, fillDemo, unitCard } from './home.js';
 import { renderLayout, editLayout } from './layout.js';
 import { sparkline, openSeries } from './charts.js';
@@ -15,7 +15,7 @@ import { openCreateUnit } from './units.js';
 import { watchBlock } from './watch.js';
 import { mode } from '../data.js';
 import { onRemote } from '../live.js';
-import { stageName, isRejectTitle } from '../naming.js';
+import { stageName, isRejectTitle, parseTitle } from '../naming.js';
 
 const units = () => S.units.filter(u => !u.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const prioRank = id => S.priorityOptions.findIndex(o => o.id === id);
@@ -88,6 +88,62 @@ export async function renderCeoHome() {
   }
   load();
   onRemote(() => load(), () => currentView() === 'home'); // живые обновления
+}
+
+/* ---------- готово к релизу ---------- */
+
+const shortReqTitle = (r, app) => {
+  const pt = parseTitle(r.title);
+  if (pt) return pt.type;
+  return (app ? r.title.replace(new RegExp('\\s*[:·—-]\\s*' + app.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '') : r.title) || r.title;
+};
+
+let readyReleaseAll = false;
+
+/** Запросы с закрытыми этапами, ждущие передачи RM: появляется сам, когда есть хотя бы один. */
+function readyReleaseBlock(d, reload) {
+  const raw = d.readyForRelease || (d.inProgress || []).map(({ app, request: r }) => {
+    const rel = (r.stages || []).find(s => s.step === 'release');
+    return rel && !rel.assigneeId && !rel.blocked && !rel.done ? { app, request: r, releaseStageId: rel.id } : null;
+  }).filter(Boolean);
+  if (!raw.length) { readyReleaseAll = false; return null; }
+  const rows = [...raw].sort((a, b) => prioRank(b.request.priority) - prioRank(a.request.priority)
+    || (a.request.dueDate || '9999').localeCompare(b.request.dueDate || '9999'));
+  const today = todayStr();
+  const LIMIT = 5;
+  const list = h('div', { class: 'card-box rc-list rr-list' });
+  const renderRow = ({ app, request: r, releaseStageId }) => {
+    const u = unitById(r.unitId);
+    const pm = personById(r.assigneeId);
+    const late = r.dueDate && r.dueDate < today;
+    const prefix = [u && u.name, pm && pm.name.split(' ')[0]].filter(Boolean).join(' · ');
+    const row = h('div', { class: 'rr-row' },
+      h('button', { class: 'rr-main', type: 'button', onclick: () => peekTask(r.unitId, r.id), title: r.title },
+        appIcon(app, 'sm'),
+        h('span', { class: 'rr-info' },
+          h('span', { class: 'rr-title' }, h('b', null, app.name), h('span', { class: 'muted rr-type' }, ' · ' + shortReqTitle(r, app)), prioTag(r.priority)),
+          (prefix || r.dueDate) && h('small', { class: 'rr-sub muted' },
+            prefix, prefix && r.dueDate && ' · ', r.dueDate && h('span', { class: late ? 'danger-text' : null }, fmtDate(r.dueDate))))),
+      h('button', {
+        class: 'btn sm rr-send', type: 'button',
+        onclick: async e => {
+          e.stopPropagation();
+          const b = e.currentTarget;
+          b.disabled = true;
+          const ok = await sendRelease(releaseStageId);
+          if (ok) { row.classList.add('gone'); setTimeout(reload, 180); } else b.disabled = false;
+        },
+      }, icon('rocket', 13), 'Передать в релиз'));
+    return row;
+  };
+  const draw = () => fill(list, (readyReleaseAll ? rows : rows.slice(0, LIMIT)).map(renderRow),
+    rows.length > LIMIT && h('button', { class: 'rc-more link-btn', type: 'button', 'aria-expanded': String(readyReleaseAll), onclick: e => { e.stopPropagation(); readyReleaseAll = !readyReleaseAll; draw(); } },
+      readyReleaseAll ? 'Свернуть' : `Показать все · ${rows.length}`));
+  draw();
+  return h('section', { class: 'ceo-ready-release' },
+    h('div', { class: 'section-head' },
+      h('h2', null, 'Готово к релизу', h('span', { class: 'muted sec-n' }, rows.length))),
+    list);
 }
 
 /* ---------- юниты ---------- */
@@ -345,6 +401,7 @@ export function statBlocks(d, apps, reload, tile = '') {
 function ceoBlocks(d, apps, reload) {
   const blocks = [
     { id: 'news', title: 'Новое для вас', col: 'full', empty: 'Появится, когда что-то придёт вам', render: () => newsBlock() },
+    { id: 'readyRelease', title: 'Готово к релизу', col: 'full', first: true, empty: 'Появится, когда в задаче закроются все этапы', render: () => readyReleaseBlock(d, reload) },
     { id: 'units', title: 'Юниты', col: 'full', render: () => portfolio(d, reload) },
     // как на A03: слева внимание и работы, справа недавнее и отслеживаемое; проверка App Store включается в настройке
     { id: 'attention', title: 'Требует внимания', col: 'left', render: () => attention(d, reload) },

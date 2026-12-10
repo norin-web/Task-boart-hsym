@@ -295,6 +295,18 @@ test('интеграция: этап после QA у iOS-лида; PM доба�
   const store = await api.as(pm, () => api('addStage', { requestId: upd.id, key: 'store' }));
   assert.equal(store.departmentId, 'd_aso');
   assert.ok((await api.as(pm, () => api('getBoard', { unitId: gold.id, only: us.release.id }))).tasks.find(t => t.id === us.release.id).dependsOn.includes(store.id));
+  await api.as(pm, () => assert.rejects(() => api('addStage', { requestId: upd.id, key: 'release' }), /уже есть/));
+  // апдейт разложили без релиза — «Релиз» добавляется: шаг release, без исполнителя (передаёт PM), ждёт все этапы
+  const upd2 = await api.as(ceo, () => api('createRequest', { appId: app.id, type: 'update', title: 'Без релиза' }));
+  const noRel = (await api.as(pm, () => api('getFlows', { unitId: gold.id }))).update.filter(s => !s.release);
+  const us2 = await api.as(pm, () => api('decomposeRequest', { taskId: upd2.id, plan: noRel }));
+  assert.ok(!us2.some(t => t.step === 'release'));
+  await api.as(ios, () => assert.rejects(() => api('addStage', { requestId: upd2.id, key: 'release' })));
+  const rel2 = await api.as(pm, () => api('addStage', { requestId: upd2.id, key: 'release' }));
+  assert.equal(rel2.step, 'release');
+  assert.equal(rel2.assigneeId, '');
+  assert.deepEqual([...rel2.dependsOn].sort(), us2.map(t => t.id).sort());
+  await api.as(pm, () => assert.rejects(() => api('addStage', { requestId: upd2.id, key: 'release' }), /уже есть/));
 });
 
 test('статусы приложения и флоу настраиваются', async () => {

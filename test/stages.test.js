@@ -15,18 +15,18 @@ test('свой флоу юнита с «Интеграцией» под свои
     new_app: [{ key: 's3', title: 'PW/ASO/Icon' }, { key: 'store', title: 'Метаданные' }, { key: 's4', title: ' интеграция ' }],
   };
   const got = stageOptions(flows, 'update', [{ step: 'design', name: 'Design' }, { step: 's1', name: 'Animation' }]);
-  assert.deepEqual(titles(got), ['Интеграция', 'PW/ASO/Icon', 'Метаданные']);
+  assert.deepEqual(titles(got), ['Интеграция', 'PW/ASO/Icon', 'Метаданные', 'Релиз']);
   assert.equal(got[0].key, 's2', 'берём этап своего флоу — с его позицией');
 });
 
 test('этап уже в запросе под другим ключом — не предлагаем', () => {
   const flows = { update: [{ key: 's2', title: 'Интеграция' }], new_app: [] };
-  assert.deepEqual(stageOptions(flows, 'update', [{ step: 'integr', name: 'Интеграция' }]), []);
+  assert.deepEqual(titles(stageOptions(flows, 'update', [{ step: 'integr', name: 'Интеграция' }, { step: 'release', name: 'Release' }])), []);
 });
 
 test('в карточке этап назван по-английски («Integration») — русская «Интеграция» из флоу не предлагается', () => {
   const flows = { update: [{ key: 's2', title: 'Интеграция' }, { key: 's5', title: 'Моушн дизайн' }], new_app: [] };
-  assert.deepEqual(stageOptions(flows, 'update', [{ step: 'integr', name: 'Integration' }, { step: 's9', name: 'Motion Design' }]), []);
+  assert.deepEqual(titles(stageOptions(flows, 'update', [{ step: 'integr', name: 'Integration' }, { step: 's9', name: 'Motion Design' }, { step: 'release', name: 'Release' }])), []);
 });
 
 test('флоу по умолчанию: апдейт без интеграции — она одна, релиза нет', () => {
@@ -44,4 +44,11 @@ test('меню и addStage берут один вариант этапа: сво
   assert.equal(stageDef(flows, DEFAULT_FLOWS, 'update', 'ios').def.positionId, 'p_unit');
   assert.equal(stageDef(flows, DEFAULT_FLOWS, 'update', 'integr').def.positionId, 'd_ios');
   assert.equal(stageDef(flows, DEFAULT_FLOWS, 'update', 'nope'), null);
+});
+
+test('запрос разложен без релиза — «Релиз» последним пунктом; есть релиз — не предлагаем', () => {
+  const flows = { update: [{ key: 'design', title: 'Design' }, { key: 'release', title: 'Релиз', release: true }], new_app: [] };
+  const done = [{ step: 'design', name: 'Design' }, { step: 'integr', name: 'Integration' }];
+  assert.deepEqual(stageOptions(flows, 'update', done).at(-1), { key: 'release', title: 'Релиз' });
+  assert.ok(!stageOptions(flows, 'update', [...done, { step: 'release', name: 'Release' }]).some(x => x.key === 'release'));
 });

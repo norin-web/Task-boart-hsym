@@ -316,6 +316,7 @@ function flowBlock(t) {
     return blocked ? 'blocked' : n.statusKind === 'todo' ? 'todo' : 'progress';
   };
   const LABEL = { done: 'готово', progress: 'в работе', blocked: 'ждёт предыдущих', todo: 'не начато' };
+  let autoOpened = false; // список уже раскрывали сами под «Передать в релиз»
   let expanded = false; // как в макете: три этапа вокруг текущего, остальные — «Ещё N этапа · Показать»
   const stageRow = (n, all) => {
     const st = stateOf(n, all);
@@ -323,7 +324,8 @@ function flowBlock(t) {
     return h('div', { class: 'rq-stage st-' + st + (n.id === t.id ? ' current' : '') },
       h('span', { class: 'rq-ic', title: LABEL[st] }, statusIcon(st === 'blocked' ? 'todo' : st, 16)),
       h('button', { class: 'link-btn rq-stitle', onclick: () => peekTask(n.unit.id, n.id) }, stageName(n.title)),
-      h('span', { class: 'muted rq-state' }, st === 'blocked' && n.planned ? 'в плане' : LABEL[st]), // «в плане» — карточки на досках ещё нет
+      // у релиза с кнопкой «Передать в релиз» подписи нет — кнопка и так говорит, иначе название сжимается до буквы
+      !(releaseReady && manage) && h('span', { class: 'muted rq-state' }, st === 'blocked' && n.planned ? 'в плане' : LABEL[st]), // «в плане» — карточки на досках ещё нет
       releaseReady && manage
         ? h('button', { class: 'btn primary sm', onclick: () => import('./apps.js').then(m => m.sendRelease(n.id)).then(reload) }, icon('rocket', 13), 'Передать в релиз')
         : n.assigneeId ? avatar(personById(n.assigneeId), 'sm') : h('span', { class: 'muted rq-who' }, n.step === 'release' ? 'RM' : '—'));
@@ -375,7 +377,9 @@ function flowBlock(t) {
         const cur = stages.findIndex(n => n.id === t.id);
         // релиз готов к передаче — список раскрыт, чтобы кнопка «Передать в релиз» не пряталась под «Ещё N этапов»
         const relReady = manage && stages.some(n => n.step === 'release' && !n.assigneeId && !['blocked', 'done'].includes(stateOf(n, stages)));
-        const vis = expanded || relReady ? stages.length : Math.min(stages.length, Math.max(3, cur + 3));
+        // раскрываем под релиз один раз: после «Передать в релиз» список не прыгает, а «Свернуть» работает
+        if (relReady && !autoOpened) { expanded = true; autoOpened = true; }
+        const vis = expanded ? stages.length : Math.min(stages.length, Math.max(3, cur + 3));
         const hidden = stages.length - vis;
         return [stages.slice(0, vis).map(n => stageRow(n, stages)),
           (hidden > 0 || expanded) && stages.length > 3 && h('button', { class: 'rq-more', 'aria-expanded': String(expanded), onclick: () => { expanded = !expanded; draw(treeCache.get(treeId)); } },

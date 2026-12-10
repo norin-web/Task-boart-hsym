@@ -176,6 +176,15 @@ test('свои колонки, отделы, состав команды', async
   const u4 = await api('updateUnit', { id: u.id, settings: { ...u3.settings, columns: u3.settings.columns.map(c => (c.id === 'rework' ? { ...c, kind: 'done', name: 'Доработка' } : c)) } });
   assert.equal(u4.settings.columns.find(c => c.id === 'rework').kind, 'progress');
 
+  // доска команды: свой порядок и скрытые колонки юнита; чужие id и «скрыть всё» не сохраняются
+  const tb = await api('updateUnit', { id: u.id, settings: { ...u4.settings, teamBoards: {
+    t_qa: { order: ['review', 'todo', 'nope'], hidden: ['in_progress', 'nope'] },
+    t_ios: { order: [], hidden: ['todo', 'in_progress', 'review', 'rework', 'done'] },
+    'Bad Id': { order: ['todo'], hidden: [] },
+  } } });
+  assert.deepEqual(tb.settings.teamBoards, { t_qa: { order: ['review', 'todo'], hidden: ['in_progress'] } });
+  assert.deepEqual((await api('updateUnit', { id: u.id, settings: { ...tb.settings, teamBoards: {} } })).settings.teamBoards, {});
+
   const t = await api('createTask', { unitId: u.id, title: 'A', status: 'review', dueDate: '2020-01-01' });
   assert.equal(t.status, 'review');
   assert.equal((await api('getHome', { today: '2026-01-01' })).stats.in_progress, 1);

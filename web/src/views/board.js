@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs';
-import { S, ASO_TRACKS, asoView, setAsoView, inAsoView, myDirection, taskById, appById, personById, activeFields, missingFor, missingNext, priorityOf, byPriority, safeUrl, colName, colById, colColor, columns, taskKey, isEmpty, optById, maxOrder, between, todayStr, isOverdue, taskDone, dueInfo, fmtValue, unitById, emptyCounts, freshFilters, saveBoardView, activeDepts, deptById, teamById, KIND_LABELS, KIND_COLORS, KIND_ICONS, PALETTE, isStaff, canEditTask, TASK_KINDS, me, ownTeamsOnly, visibleLinkFields, KINDS, LS, isSuper, isReworkColumn, setPeople } from '../state.js';
+import { S, ASO_TRACKS, asoView, setAsoView, inAsoView, myDirection, taskById, appById, personById, activeFields, missingFor, missingNext, priorityOf, byPriority, safeUrl, colName, colById, colColor, columns, taskKey, isEmpty, optById, maxOrder, between, todayStr, isOverdue, taskDone, dueInfo, fmtValue, unitById, emptyCounts, freshFilters, saveBoardView, activeDepts, deptById, teamById, KIND_LABELS, KIND_COLORS, KIND_ICONS, PALETTE, isStaff, canEditTask, TASK_KINDS, me, ownTeamsOnly, visibleLinkFields, KINDS, LS, isSuper, isReworkColumn, setPeople, plural } from '../state.js';
 import { $, h, icon, avatar, menu, closeMenu, modal, field, confirmDlg, promptDlg, toast, showErr, statusDot, statusIcon, fill, prioMark, isModalOpen, isMenuOpen } from '../ui.js';
 import { call, send } from '../api.js';
 import { navigate, link } from '../router.js';
@@ -67,6 +67,8 @@ export function renderBoardView() {
           ]);
         },
       }, icon('plus', 16), h('span', { class: 'btn-label' }, 'Добавить')),
+      // доска команды: свои колонки (видимость и порядок) — CEO и PM
+      team && isStaff() && h('button', { class: 'icon-btn', title: 'Настройки доски команды', 'aria-label': 'Настройки доски команды', onclick: () => teamBoardDialog(team) }, icon('sliders', 17)),
     ], team),
     // вид (доска / список), у ASO — «Мета / Тексты», и фильтры — одной строкой
     filterBar([!team && viewSwitch(mode === 'list' ? 'list' : mode === 'cycle' ? 'cycle' : 'board'), !isProductTeam(team) && typeSwitch(), asoBoard(team) && asoSwitch(() => { renderBoardView(); }),
@@ -514,9 +516,72 @@ const narrowed = () => {
 const REWORK_POSITIONS = ['d_ios', 'd_qa'];
 function boardColumns(tasks) {
   const team = teamById(S.route.team);
+  // своя настройка доски команды (порядок и скрытые колонки) — главнее правила про «Доработку»
+  const tb = team && (S.board.unit.settings.teamBoards || {})[team.id];
+  if (tb) return teamColumns(tb);
   const deps = (team && team.departmentIds) || [];
   if (!deps.length || deps.some(d => REWORK_POSITIONS.includes(d))) return columns();
   return columns().filter(c => !isReworkColumn(c) || tasks.some(t => colById(t.status) === c));
+}
+
+/** Колонки юнита в порядке доски команды (новые колонки юнита — в конце), без скрытых. */
+function teamColumns(tb) {
+  const cols = columns();
+  const pos = c => { const i = tb.order.indexOf(c.id); return i < 0 ? 1000 + cols.indexOf(c) : i; };
+  return [...cols].sort((a, b) => pos(a) - pos(b)).filter(c => !tb.hidden.includes(c.id));
+}
+
+/**
+ * «Настройки доски» команды (CEO и PM): какие колонки юнита видны на её доске и в каком порядке — перетаскиванием за grip.
+ * Хранится в настройках юнита (settings.teamBoards[teamId]); «Как в юните» — убрать свою настройку.
+ */
+export function teamBoardDialog(team) {
+  const u = S.board.unit;
+  const cur = (u.settings.teamBoards || {})[team.id];
+  let order = (cur ? teamColumns({ ...cur, hidden: [] }) : columns()).map(c => c.id);
+  const hidden = new Set(cur ? cur.hidden : []);
+  const tasks = filterTasks();
+  const count = id => tasks.filter(t => colById(t.status).id === id).length;
+  const list = h('div', { class: 'tbd-list' });
+  const draw = () => fill(list, order.map(id => {
+    const c = colById(id);
+    const on = !hidden.has(id);
+    const n = count(id);
+    return h('label', { class: 'tbd-row' + (on ? '' : ' off'), dataset: { id } },
+      h('span', { class: 'tbd-grip', title: 'Перетащите, чтобы изменить порядок' }, icon('grip', 16)),
+      h('input', { type: 'checkbox', checked: on, 'aria-label': 'Показывать «' + c.name + '»', onchange: e => { if (e.target.checked) hidden.delete(id); else hidden.add(id); draw(); } }),
+      h('span', { class: 'tbd-dot', style: { background: colColor(c) } }),
+      h('span', { class: 'tbd-name' }, c.name),
+      h('span', { class: 'muted tbd-n' }, n ? `${n} ${plural(n, ['задача', 'задачи', 'задач'])}` : ''));
+  }));
+  draw();
+  Sortable.create(list, { handle: '.tbd-grip', forceFallback: true, animation: 120,
+    onEnd: () => { order = [...list.querySelectorAll('.tbd-row')].map(r => r.dataset.id); } });
+  const save = async next => {
+    const teamBoards = { ...(u.settings.teamBoards || {}) };
+    if (next) teamBoards[team.id] = next; else delete teamBoards[team.id];
+    const saved = await send('updateUnit', { id: u.id, settings: { ...u.settings, teamBoards } });
+    Object.assign(u, saved);
+    const lu = unitById(u.id);
+    if (lu) Object.assign(lu, { settings: saved.settings });
+    renderTasks();
+  };
+  modal({
+    title: 'Настройки доски · ' + team.name,
+    cls: 'dlg tbd-dlg',
+    body: [h('p', { class: 'hint', style: { marginTop: 0 } }, 'Какие колонки юнита видны на доске этой команды и в каком порядке. Колонки и задачи юнита не меняются — только вид этой доски.'), list],
+    footLeft: cur && h('button', { class: 'btn ghost', title: 'Убрать свою настройку: колонки как на доске юнита',
+      onclick: async e => { e.currentTarget.disabled = true; try { await save(null); document.querySelector('.tbd-dlg .modal-head .icon-btn').click(); toast('Доска команды — как в юните'); } catch (err) { showErr(err); } } }, icon('refresh', 14), 'Как в юните'),
+    actions: [
+      { label: 'Отмена' },
+      { label: 'Сохранить', primary: true, action: async close => {
+        if (hidden.size >= order.length) return toast('Оставьте хотя бы одну колонку', { type: 'error' });
+        await save({ order, hidden: order.filter(id => hidden.has(id)) });
+        close();
+        toast('Доска команды сохранена');
+      } },
+    ],
+  });
 }
 
 function renderColumns(board) {

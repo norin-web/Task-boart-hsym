@@ -164,12 +164,25 @@ test('сценарии: роли × позиции × жизненный цик�
   await finish(api, ios, pm, st.integr.id);
   await check('локализации ждут текстов в дизайне — теперь открыты', async () => assert.ok((await api.as(aso, () => api('getBoard', { unitId: gold.id }))).tasks.some(t => t.id === st.l10n.id)));
   await check('релиз нельзя передать, пока не закрыты локализации', () => mustFail(api.as(pm, () => api('sendToRelease', { taskId: st.release.id })), /Localization/));
+  await check('дашборд CEO: до закрытия всех этапов задачи нет в «Готово к релизу»', async () => {
+    const d = await api.as(ceo, () => api('getCeoDashboard', {}));
+    assert.ok(!(d.readyForRelease || []).some(x => x.request.id === request.id));
+  });
   await finish(api, aso, pm, st.l10n.id);
   await closeAccount(api, rm, (st.account || {}).id);
 
   // ---------- релиз ----------
+  await check('дашборд CEO: все этапы закрыты — задача появилась в «Готово к релизу»', async () => {
+    const d = await api.as(ceo, () => api('getCeoDashboard', {}));
+    const hit = (d.readyForRelease || []).find(x => x.request.id === request.id);
+    assert.ok(hit && hit.releaseStageId === st.release.id && hit.app.id === app.id);
+  });
   await check('участник не передаёт в релиз', () => mustFail(api.as(ios, () => api('sendToRelease', { taskId: st.release.id }))));
   const rel = await api.as(pm, () => api('sendToRelease', { taskId: st.release.id }));
+  await check('дашборд CEO: после передачи в релиз задача ушла из «Готово к релизу»', async () => {
+    const d = await api.as(ceo, () => api('getCeoDashboard', {}));
+    assert.ok(!(d.readyForRelease || []).some(x => x.request.id === request.id));
+  });
   await check('релиз ушёл RM', async () => assert.equal(rel.assigneeId, rm.id));
   await check('RM получил уведомление', async () => assert.ok((await api.as(rm, () => api('getNotifications', {}))).some(n => n.taskId === st.release.id)));
   await check('статус приложения — «Релиз»', async () => assert.equal((await api.as(ceo, () => api('listApps', {}))).find(a => a.id === app.id).status, 'release'));

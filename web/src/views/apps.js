@@ -1134,12 +1134,13 @@ export async function openDecomposeDialog(req) {
   });
 }
 
-/** PM: передать этап «Релиз» релиз-менеджеру юнита (когда закрыты все этапы). */
+/** PM/CEO: передать этап «Релиз» релиз-менеджеру юнита (когда закрыты все этапы). Возвращает true при успехе. */
 export async function sendRelease(stageId) {
   try {
     const t = await send('sendToRelease', { taskId: stageId });
     toast('Передано в релиз: ' + ((personById(t.assigneeId) || {}).name || 'RM'));
-  } catch (e) { showErr(e); }
+    return true;
+  } catch (e) { showErr(e); return false; }
 }
 
 /* ---------- создание ---------- */

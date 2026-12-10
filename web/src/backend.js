@@ -192,7 +192,22 @@ export function unitSettings(raw) {
     checklistBeforeDone: !!s.checklistBeforeDone,
     // свой флоу юнита по типам запроса (нет типа — флоу студии по умолчанию)
     flows: Object.fromEntries(Object.keys(REQUEST_TYPES).filter(k => s.flows && Array.isArray(s.flows[k])).map(k => [k, cleanFlow(s.flows[k])])),
+    teamBoards: cleanTeamBoards(s.teamBoards, columns),
   };
+}
+
+/** Доски команд в юните: { teamId: { order: [id колонки…], hidden: [id…] } } — порядок и скрытые колонки юнита на доске команды. */
+function cleanTeamBoards(raw, columns) {
+  const ids = new Set(columns.map(c => c.id));
+  const list = arr => [...new Set((Array.isArray(arr) ? arr : []).filter(x => typeof x === 'string' && ids.has(x)))];
+  const out = {};
+  for (const [team, v] of Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(0, 50)) {
+    if (!/^[a-z0-9_]{1,40}$/.test(team) || !v || typeof v !== 'object') continue;
+    const order = list(v.order), hidden = list(v.hidden);
+    // все колонки скрыть нельзя — такую настройку не храним (доска команды как в юните)
+    if ((order.length || hidden.length) && hidden.length < columns.length) out[team] = { order, hidden };
+  }
+  return out;
 }
 
 function storedSettings(s) {
@@ -205,6 +220,7 @@ function storedSettings(s) {
     review: full.review,
     checklistBeforeDone: full.checklistBeforeDone,
     flows: full.flows,
+    teamBoards: full.teamBoards,
   };
 }
 
@@ -2883,7 +2899,7 @@ export function createBackend(db, opts = {}) {
         const u = portfolio.byUnit[a.unitId] || (portfolio.byUnit[a.unitId] = {});
         u[a.status] = (u[a.status] || 0) + 1;
       }
-      const attention = [], inProgress = [], recent = [];
+      const attention = [], inProgress = [], readyForRelease = [], recent = [];
       for (const a of apps) {
         // приложение в реджекте — его ведут во вкладке «Реджекты»; в «Требует внимания» не дублируем
         const inReject = kindOfStatus(a.status) === 'reject';
@@ -2899,6 +2915,10 @@ export function createBackend(db, opts = {}) {
           if (atApple) continue;
           const current = r.stages.find(s => !s.done && !s.blocked && s.kind !== 'todo') || r.stages.find(s => !s.done && !s.blocked) || null;
           inProgress.push({ app: brief(a), request: r, current });
+          const relStage = r.stages.find(s => s.step === 'release');
+          if (relStage && !relStage.assigneeId && !relStage.blocked && !relStage.done) {
+            readyForRelease.push({ app: brief(a), request: r, releaseStageId: relStage.id });
+          }
           if (inReject) continue;
           const open = [r, ...r.stages.filter(s => !s.done)];
           for (const t of open) {
@@ -2920,8 +2940,9 @@ export function createBackend(db, opts = {}) {
       const rank = { reject: 0, overdue: 1, nopm: 2, waiting: 3, stale: 4 };
       attention.sort((x, y) => rank[x.type] - rank[y.type] || String(x.at).localeCompare(String(y.at)));
       recent.sort((x, y) => String(y.at).localeCompare(String(x.at)));
+      readyForRelease.sort((x, y) => String(x.request.dueDate || '9999').localeCompare(String(y.request.dueDate || '9999')) || String(y.request.updatedAt || '').localeCompare(String(x.request.updatedAt || '')));
       // apps — тот же список, что у listApps: экрану не нужно запрашивать его второй раз
-      return { portfolio, attention, inProgress, recent: recent.slice(0, 200), staleDays, statuses, apps };
+      return { portfolio, attention, inProgress, readyForRelease, recent: recent.slice(0, 200), staleDays, statuses, apps };
     },
 
     /**
@@ -3088,20 +3109,23 @@ export function createBackend(db, opts = {}) {
       if (r.kind !== 'request') fail('Этап добавляется в запрос');
       // этап ищем во флоу запроса, потом во флоу New App (например, «Метаданные» в апдейт — рефактор меты)
       const all_ = await flows(r.unit_id);
-      const { flow, def } = stageDef(all_, DEFAULT_FLOWS, r.request_type, p.key) || fail('Такого этапа нет во флоу');
-      if (def.release) fail('Релиз уже есть в разложенном запросе');
       const stages = (await run(T('tasks').select('id,step,status,depends_on,archived').eq('parent_id', r.id).eq('kind', 'stage'))).filter(x => !x.archived);
       if (!stages.length) fail('Запрос ещё не разложен — этапы выбираются в окне разбивки');
+      // релиз — если его нет в запросе (разложили без него): всегда шаг release, без исполнителя (передаёт PM), ждёт все этапы
+      const rel = p.key === 'release';
+      const found = rel ? { flow: [], def: { ...DEFAULT_FLOWS.update.find(x => x.release), dependsOn: [] } } : stageDef(all_, DEFAULT_FLOWS, r.request_type, p.key);
+      const { flow, def } = found || fail('Такого этапа нет во флоу');
+      if (def.release && !rel) fail('Релиз добавляется отдельным пунктом «Релиз»');
       if (stages.some(x => x.step === def.key)) fail(`Этап «${def.title}» уже есть`);
       const byStep = Object.fromEntries(stages.map(x => [x.step, x]));
-      const withPos = (await unitPeople(r.unit_id)).filter(x => x.positionIds.includes(def.positionId));
-      const assigneeId = 'assigneeId' in p ? str(p.assigneeId, 40) : (withPos.find(x => x.access === 'lead') || withPos[0] || {}).id || '';
+      const withPos = rel ? [] : (await unitPeople(r.unit_id)).filter(x => x.positionIds.includes(def.positionId));
+      const assigneeId = rel ? '' : 'assigneeId' in p ? str(p.assigneeId, 40) : (withPos.find(x => x.access === 'lead') || withPos[0] || {}).id || '';
       await fitsAssignee(r.unit_id, { kind: 'stage', step: def.key, departmentId: def.positionId }, assigneeId);
       const prio = (json(r.fields, {}) || {})[PRIORITY_FIELD];
       const t = await methods.createTask({
         unitId: r.unit_id, title: stageTitle(await requestBase(r), deptName(def.key, def.title)), topic: r.topic || '', parentId: r.id, kind: 'stage', step: def.key,
         appId: r.app_id, departmentId: def.positionId, assigneeId, dueDate: r.due_date,
-        dependsOn: (def.dependsOn || []).map(k => byStep[k] && byStep[k].id).filter(Boolean), test: !!r.is_test,
+        dependsOn: rel ? stages.map(x => x.id) : (def.dependsOn || []).map(k => byStep[k] && byStep[k].id).filter(Boolean), test: !!r.is_test,
         fields: prio ? { [PRIORITY_FIELD]: prio } : {}, checklist: (def.checklist || []).map(text => ({ text })),
       }, ctx);
       const st = unitSettings((await findUnit(r.unit_id)).settings);
