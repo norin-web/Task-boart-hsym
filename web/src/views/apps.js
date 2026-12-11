@@ -633,10 +633,26 @@ export function openAppPanel(a, onChange, page = null) {
       },
     }, units().map(x => h('option', { value: x.id, selected: x.id === a.unitId }, x.name)));
     const prioSel = prioSelect(S.priorityOptions, a.priority, v => save({ priority: v }), { disabled: !manage });
-    const prodUpdSel = h('select', {
-      class: 'inp', 'aria-label': 'Prod UPD', disabled: !manage,
-      onchange: e => save({ prodUpd: e.target.value === '1' }),
-    }, h('option', { value: '0', selected: !a.prodUpd }, 'Нет'), h('option', { value: '1', selected: !!a.prodUpd }, 'Есть'));
+    const prodUpdSel = h('button', {
+      type: 'button', class: 'inp prio-select', disabled: !manage, 'aria-haspopup': 'menu', 'aria-label': 'Prod UPD',
+      onclick: e => {
+        e.stopPropagation();
+        if (!manage) return;
+        const opts = [
+          { val: true, label: 'Есть', ic: h('span', { class: 'prio-mark ap-produpd-ic' }, icon('done', 15)) },
+          { val: false, label: 'Нет', ic: h('span', { class: 'prio-mark muted' }, icon('x', 14)) },
+        ];
+        menu(e.currentTarget, opts.map(o => {
+          const on = !!a.prodUpd === o.val;
+          return h('button', {
+            class: 'menu-item' + (on ? ' on' : ''), role: 'menuitemradio', 'aria-checked': String(on),
+            onclick: () => { closeMenu(); if (!on) save({ prodUpd: o.val }); },
+          }, o.ic, o.label, on && h('span', { class: 'spacer' }), on && icon('check', 14));
+        }));
+      },
+    },
+      a.prodUpd ? [h('span', { class: 'prio-mark ap-produpd-ic' }, icon('done', 15)), h('span', null, 'Есть')] : h('span', { class: 'muted' }, 'Нет'),
+      h('span', { class: 'prio-select-chev' }, icon('chevron', 14)));
     const reqs = [...a.requests].sort(byCreated);
     const updates = reqs.filter(r => r.type === 'update');
     const rejects = reqs.filter(isReject);
