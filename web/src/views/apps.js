@@ -575,12 +575,12 @@ export function openAppPanel(a, onChange, page = null) {
     } catch (e) { showErr(e); }
   };
   const save = patch => send('updateApp', { id: a.id, ...patch }).then(refresh).catch(e => { showErr(e); draw(); });
-  /** Ссылка на стор → иконка и название из App Store вместе с остальной правкой. */
+  /** Ссылка на стор → иконка и название в App Store (storeName), своё название (name) не трогаем. */
   const fromStore = async (url, patch = {}) => {
     const info = await storeLookup(url);
     if (!info) { toast('В App Store по этой ссылке ничего не нашлось', { type: 'error' }); return save(patch); }
-    toast('Название и иконка — из App Store');
-    return save({ ...patch, iconUrl: info.iconUrl, ...(info.name ? { name: info.name } : {}) });
+    toast('Иконка и название в App Store обновлены');
+    return save({ ...patch, iconUrl: info.iconUrl, ...(info.name ? { storeName: info.name } : {}) });
   };
 
   /** Строка блока «Задачи» (B05): заголовок, под ним этап, исполнитель и срок; клик — задача поверх. */
