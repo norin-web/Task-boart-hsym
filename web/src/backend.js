@@ -8,7 +8,7 @@
 import { DEV_QUESTIONS } from './devform.js';
 import { cleanChart, METRIC_KIND } from './chartdefs.js';
 import { stickerOf, STICKERS, canSendSticker } from './stickers.js';
-import { typeLabel, requestTitle, stageTitle, deptName, parseTitle, stageName } from './naming.js';
+import { typeLabel, requestTitle, stageTitle, deptName, parseTitle, stageName, asoTrack, NOT_ASO } from './naming.js';
 import { stageDef } from './stages.js';
 
 export const KINDS = ['todo', 'progress', 'done'];
@@ -2856,15 +2856,23 @@ export function createBackend(db, opts = {}) {
     async getDesignOverview(p) {
       const today_ = today(p.today);
       const COLS = 'id,unit_id,num,title,status,assignee_id,review_from,due_date,app_id,step,kind,depends_on,updated_at,department_id';
-      // track: design — задачи позиции дизайна; meta — этап «Метаданные»; texts — тексты OB / PW / ASO и локализации
-      // (меты и тексты — отдельные сущности, обе ходят на ревью)
-      const STEPS = { meta: ['store'], texts: ['meta', 'l10n'] }[p.track];
-      const [rows, units] = await Promise.all([
-        STEPS
-          ? all(() => T('tasks').select(COLS).in('step', STEPS).eq('archived', false).eq('done_at', '').order('id'))
-          : all(() => T('tasks').select(COLS).eq('department_id', 'd_design').eq('archived', false).eq('done_at', '').order('id')),
+      // track: design — задачи позиции дизайна и встроенные дизайн-этапы; meta / texts — единое правило asoTrack
+      // (встроенные этапы, свои этапы флоу вроде «Текста», задачи доски ASO и подзадачи; неопознанные задачи d_aso → meta)
+      const isAsoTrack = p.track === 'meta' || p.track === 'texts';
+      const ASO_STEPS = ['store', 'meta', 'l10n', 'aso_meta', 'aso_texts'];
+      const DESIGN_STEPS = ['design', 'art', 'retext'];
+      const [byDept, byStep, units] = await Promise.all([
+        all(() => T('tasks').select(COLS).eq('department_id', isAsoTrack ? 'd_aso' : 'd_design').eq('archived', false).eq('done_at', '').order('id')),
+        all(() => T('tasks').select(COLS).in('step', isAsoTrack ? ASO_STEPS : DESIGN_STEPS).eq('archived', false).eq('done_at', '').order('id')),
         all(() => T('units').select('id,key,settings,archived').order('id')),
       ]);
+      const seen = new Set();
+      let rows = [...byDept, ...byStep].filter(t => (seen.has(t.id) ? false : seen.add(t.id)));
+      if (isAsoTrack) {
+        rows = rows.filter(t => t.kind !== 'request' && (asoTrack(t) || (t.department_id === 'd_aso' && !NOT_ASO.has(t.step) ? 'meta' : '')) === p.track);
+      } else {
+        rows = rows.filter(t => t.kind !== 'request' && !asoTrack(t));
+      }
       const U = Object.fromEntries(units.filter(u => !u.archived).map(u => [u.id, { key: u.key, st: unitSettings(u.settings) }]));
       const list = (await hideWaiting(rows.filter(t => U[t.unit_id])));
       const appIds = [...new Set(list.map(t => t.app_id).filter(Boolean))];

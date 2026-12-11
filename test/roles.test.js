@@ -1636,3 +1636,41 @@ test('CEO направления релизов видит очередь и р�
     assert.equal(hidden.queue.length + hidden.review.length, 0);
   } finally { await api.pg.close(); }
 });
+
+test('getDesignOverview: тексты и мета включают свои этапы флоу, задачи доски ASO и подзадачи', async () => {
+  const api = await setup();
+  try {
+    const { admin, designer, A } = await team(api);
+    const aso = await api('createPerson', { name: 'Полина', email: 'polina@example.test', access: 'member', positionId: 'd_aso' });
+    await api('setMember', { unitId: A.id, personId: aso.id });
+    const { app } = await api('createApp', { name: 'FireStick', unitId: A.id, noRequest: true });
+    // встроенный этап текстов (в работе), свой этап флоу «Текста» (на ревью), ручная задача вкладки «Тексты»
+    const builtInTexts = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1] - Texts OB/PW/ASO', appId: app.id, kind: 'stage', step: 'meta', assigneeId: aso.id, departmentId: 'd_aso', status: 'in_progress' });
+    const customTexts = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1] - Текста', appId: app.id, kind: 'stage', step: 'xcustom1', assigneeId: aso.id, departmentId: 'd_aso', status: 'review' });
+    const manualTexts = await api('createTask', { unitId: A.id, title: 'Проверить переводы', kind: '', step: 'aso_texts', assigneeId: aso.id, departmentId: 'd_aso', status: 'in_progress' });
+    // встроенная мета, свой этап меты, неопознанная задача отдела d_aso (идёт в мету) и «Тексты в дизайне» (не ASO, а дизайн)
+    const builtInMeta = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1] - Metadata', appId: app.id, kind: 'stage', step: 'store', assigneeId: aso.id, departmentId: 'd_aso', status: 'review' });
+    const customMeta = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1] - Скриншоты ASO', appId: app.id, kind: 'stage', step: 'xcustom2', assigneeId: aso.id, departmentId: 'd_aso', status: 'in_progress' });
+    const fallbackMeta = await api('createTask', { unitId: A.id, title: 'Аудит конкурентов', kind: '', step: '', assigneeId: aso.id, departmentId: 'd_aso', status: 'in_progress' });
+    const retextDesign = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1] - Design Texts', appId: app.id, kind: 'stage', step: 'retext', assigneeId: designer.id, departmentId: 'd_design', status: 'in_progress' });
+    // запросы (kind = 'request') не должны попадать ни в тексты/мету, ни в дизайн
+    const reqDesign = await api('createTask', { unitId: A.id, title: 'FireStick - [Update #1]', appId: app.id, kind: 'request', requestType: 'update', assigneeId: admin.id, departmentId: 'd_design', status: 'in_progress' });
+
+    const texts = await api.as(admin, () => api('getDesignOverview', { track: 'texts' }));
+    assert.deepEqual(texts.map(t => t.id).sort(), [builtInTexts.id, customTexts.id, manualTexts.id].sort());
+    assert.equal(texts.find(t => t.id === customTexts.id).state, 'review');
+
+    const meta = await api.as(admin, () => api('getDesignOverview', { track: 'meta' }));
+    assert.deepEqual(meta.map(t => t.id).sort(), [builtInMeta.id, customMeta.id, fallbackMeta.id].sort());
+    assert.equal(meta.find(t => t.id === builtInMeta.id).state, 'review');
+
+    const design = await api.as(admin, () => api('getDesignOverview', { track: 'design' }));
+    assert.ok(design.some(t => t.id === retextDesign.id));
+    assert.ok(!design.some(t => t.id === reqDesign.id));
+    assert.ok(!texts.some(t => t.id === retextDesign.id));
+
+    // RLS: сотрудник (member) видит через getDesignOverview только свои задачи (не чужие этапы)
+    const designerTexts = await api.as(designer, () => api('getDesignOverview', { track: 'texts' }));
+    assert.deepEqual(designerTexts, []);
+  } finally { await api.pg.close(); }
+});

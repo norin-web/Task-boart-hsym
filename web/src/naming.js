@@ -61,3 +61,27 @@ export const rejectNo = title => Number((/\[Reject #(\d+)/.exec(title || '') || 
  * В формате — как есть («App - [Update #1] - Metadata»); старое — имя этапа и приложение.
  */
 export const taskLine = (title, appName) => (parseTitle(title) ? String(title) : stageName(title) + (appName ? ' · ' + appName : ''));
+
+// aso_meta / aso_texts — обычная задача, созданная во вкладке доски ASO: остаётся в этой вкладке
+const ASO_STEP = { store: 'meta', meta: 'texts', l10n: 'texts', aso_meta: 'meta', aso_texts: 'texts' };
+// начало слова (без lookbehind на кириллице \b не работает): «стор» не ловит «историю», «text» — «context», «мета» — «параметр»
+const ASO_TEXTS = /(?<![a-zа-яё])(текст|text|локал|locali|перев|translat|l10n)/i;
+const ASO_META = /(?<![a-zа-яё])(мета|meta|стор|store|скрин|screen|ключев|keyword|aso(?![a-zа-яё]))/i;
+/** Встроенные этапы других отделов — не мета и не тексты. */
+export const NOT_ASO = new Set(['design', 'art', 'retext', 'ios', 'qa', 'integr', 'release', 'account', 'backend']);
+/**
+ * Вкладка/трек ASO для задачи — ровно одна ('meta' | 'texts' | ''): встроенные этапы по ключу; свои этапы студии
+ * («Текста в апдейте») и обычные задачи — по названию; не понять — '' (на доске ASO и в сводке такие идут в «Мету»).
+ */
+export const asoTrack = t => {
+  if (!t) return '';
+  if (ASO_STEP[t.step]) return ASO_STEP[t.step];
+  if (NOT_ASO.has(t.step)) return '';
+  const dept = t.departmentId ?? t.department_id ?? '';
+  // задача другого отдела (дизайн, разработка…) — не ASO, по названию не определяем
+  if (dept && dept !== 'd_aso') return '';
+  const name = stageName(t.title || '');
+  if (ASO_TEXTS.test(name)) return 'texts';
+  if (ASO_META.test(name)) return 'meta';
+  return '';
+};
