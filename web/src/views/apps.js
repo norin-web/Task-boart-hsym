@@ -634,7 +634,7 @@ export function openAppPanel(a, onChange, page = null) {
     }, units().map(x => h('option', { value: x.id, selected: x.id === a.unitId }, x.name)));
     const prioSel = prioSelect(S.priorityOptions, a.priority, v => save({ priority: v }), { disabled: !manage });
     const prodUpdSel = h('button', {
-      type: 'button', class: 'inp prio-select', disabled: !manage, 'aria-haspopup': 'menu', 'aria-label': 'Prod UPD',
+      type: 'button', class: 'inp prio-select ap-produpd-btn', disabled: !manage, 'aria-haspopup': 'menu', 'aria-label': 'Prod UPD',
       onclick: e => {
         e.stopPropagation();
         if (!manage) return;
@@ -651,7 +651,7 @@ export function openAppPanel(a, onChange, page = null) {
         }));
       },
     },
-      a.prodUpd ? [h('span', { class: 'prio-mark ap-produpd-ic' }, icon('done', 15)), h('span', null, 'Есть')] : h('span', { class: 'muted' }, 'Нет'),
+      a.prodUpd ? [h('span', { class: 'prio-mark ap-produpd-ic' }, icon('done', 14)), h('span', null, 'Есть')] : h('span', null, 'Нет'),
       h('span', { class: 'prio-select-chev' }, icon('chevron', 14)));
     const reqs = [...a.requests].sort(byCreated);
     const updates = reqs.filter(r => r.type === 'update');

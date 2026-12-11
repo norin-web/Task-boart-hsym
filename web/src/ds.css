@@ -2981,6 +2981,13 @@ a.bug-title:hover { text-decoration: underline; }
 }
 .ap-produpd { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .ap-produpd .i, .menu-item .ap-produpd-ic .i, .prio-select .ap-produpd-ic .i { color: var(--ok); flex: none; }
+.app-page .app-side .ap-props .ap-produpd-btn {
+  height: 28px; padding: 0 10px 0 12px; gap: 6px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  font-size: 13px; font-weight: 600; color: var(--text);
+}
+.app-page .app-side .ap-props .ap-produpd-btn:not(:disabled):hover { border-color: var(--border-strong); background: var(--surface-2); }
+.ap-props .ap-produpd-btn .prio-select-chev { display: inline-flex; color: var(--muted); }
 
 /* Режим разработчика: ошибки у пользователей */
 .err-list { display: grid; gap: 6px; }
