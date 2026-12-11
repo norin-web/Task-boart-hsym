@@ -1702,3 +1702,19 @@ test('dev_stage_flags: анимации (Animation / Motion Design) в «Зап�
     assert.equal(after.find(t => t.id === ios.id).flags.animation, 'done');
   } finally { await api.pg.close(); }
 });
+
+test('apps.prod_upd: отметка Prod UPD сохраняется, обновляется по одному и пачкой, отдаётся в listApps', async () => {
+  const api = await setup();
+  try {
+    const { admin, A } = await team(api);
+    const { app } = await api.as(admin, () => api('createApp', { name: 'Inst Reports v1', unitId: A.id, noRequest: true }));
+    assert.equal(app.prodUpd, false);
+    const updated = await api.as(admin, () => api('updateApp', { id: app.id, prodUpd: true }));
+    assert.equal(updated.prodUpd, true);
+    const listed = await api.as(admin, () => api('listApps', { unitId: A.id }));
+    assert.equal(listed.find(x => x.id === app.id).prodUpd, true);
+    await api.as(admin, () => api('updateApps', { ids: [app.id], prodUpd: false }));
+    const listed2 = await api.as(admin, () => api('listApps', { unitId: A.id }));
+    assert.equal(listed2.find(x => x.id === app.id).prodUpd, false);
+  } finally { await api.pg.close(); }
+});

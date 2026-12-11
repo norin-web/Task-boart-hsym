@@ -616,6 +616,8 @@ alter table apps add column if not exists store_ok boolean;
 alter table apps add column if not exists store_checked_at text not null default '';
 -- Info приложения: отметки общих пунктов (app_settings.appInfoItems) и свои пункты — { done: [id], own: [{ id, name, done }] }
 alter table apps add column if not exists checks jsonb not null default '{}';
+-- Есть ли прод апдейт (выставляется вручную в карточке приложения, виден колонкой в «Приложениях»)
+alter table apps add column if not exists prod_upd boolean not null default false;
 -- Свои поля «Быстрого доступа» у приложения (общие — app_settings.appFields): [{ id, name, kind: link | text, value }]
 alter table apps add column if not exists own_fields jsonb not null default '[]';
 -- ТЗ задачи — ссылка (наследуется этапами и подзадачами от родителя)

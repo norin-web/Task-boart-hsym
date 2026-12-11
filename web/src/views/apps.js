@@ -178,12 +178,13 @@ export async function renderApps({ unitId = '' } = {}) {
   // Только список: приложения по юнитам в сворачиваемых блоках, поиск по названию сверху
   let q = '';
   // Фильтры (как в Jira): разделы слева — значения с поиском справа; свои наборы — в профиле (prefs.appFilters)
-  const EMPTY = { statuses: [], prios: [], pms: [], units: [], store: [], age: 0 };
+  const EMPTY = { statuses: [], prios: [], prodUpd: '', pms: [], units: [], store: [], age: 0 };
   const f = { ...EMPTY, workFirst: false, ...LS.get('appsFilter', {}) };
-  for (const k of Object.keys(EMPTY)) if (k !== 'age' && !Array.isArray(f[k])) f[k] = [];
+  for (const k of Object.keys(EMPTY)) if (Array.isArray(EMPTY[k]) && !Array.isArray(f[k])) f[k] = [];
+  if (typeof f.prodUpd !== 'string') f.prodUpd = '';
   const saveF = () => LS.set('appsFilter', f);
   const storeState = a => (!appStoreUrl(a) ? 'nolink' : a.storeOk === false ? 'gone' : 'ok');
-  const active = () => f.statuses.length + f.prios.length + f.pms.length + f.units.length + f.store.length + (f.age ? 1 : 0);
+  const active = () => f.statuses.length + f.prios.length + (f.prodUpd ? 1 : 0) + f.pms.length + f.units.length + f.store.length + (f.age ? 1 : 0);
   const chips = h('div', { class: 'feed-filters apps-chips' });
   const filterBtn = h('button', { class: 'btn', 'aria-haspopup': 'dialog', onclick: e => { e.stopPropagation(); filterMenu(e.currentTarget); } });
   const groupBtn = h('button', { class: 'btn ap-group-btn', 'aria-haspopup': 'menu', onclick: e => { e.stopPropagation(); groupMenu(e.currentTarget); } });
@@ -192,6 +193,7 @@ export async function renderApps({ unitId = '' } = {}) {
   const passes = a => (!onlyWork || a.active > 0)
     && (!f.statuses.length || f.statuses.includes(a.status))
     && (!f.prios.length || f.prios.includes(a.priority || ''))
+    && (!f.prodUpd || (a.prodUpd ? 'yes' : 'no') === f.prodUpd)
     && (!f.pms.length || f.pms.includes(appPm(a)))
     && (!f.units.length || f.units.includes(a.unitId))
     && (!f.store.length || f.store.includes(storeState(a)))
@@ -209,12 +211,13 @@ export async function renderApps({ unitId = '' } = {}) {
     ['statuses', 'Статус', S.appStatuses.map(st => ({ id: st.id, label: st.name, mark: dot(st.color) }))],
     ['prios', 'Приоритет', [...S.priorityOptions.map((o, i) => ({ id: o.id, label: o.name, mark: prioMark(o, i, S.priorityOptions.length, 15) })).reverse(),
       { id: '', label: 'Без приоритета', mark: h('span', { class: 'prio-mark muted' }, icon('circle', 13)) }]],
+    ['prodUpd', 'Prod UPD', [{ id: 'yes', label: 'Есть' }, { id: 'no', label: 'Нет' }], true],
     ['pms', 'Менеджер', S.people.filter(p => p.active && p.access === 'moderator').map(p => ({ id: p.id, label: p.name, mark: avatar(p, 'sm') }))],
     !unitId && ['units', 'Юнит', units().map(u => ({ id: u.id, label: u.name, mark: dot(u.color) }))],
     ['store', 'App Store', [{ id: 'ok', label: 'Открывается' }, { id: 'gone', label: 'Нет в App Store' }, { id: 'nolink', label: 'Нет ссылки' }]],
     ['age', 'Не трогали', [[7, 'Больше недели'], [14, 'Больше 2 недель'], [30, 'Больше месяца']].map(([d, label]) => ({ id: d, label })), true],
   ].filter(Boolean);
-  const countOf = key => (key === 'age' ? (f.age ? 1 : 0) : f[key].length);
+  const countOf = key => (Array.isArray(EMPTY[key]) ? f[key].length : (f[key] ? 1 : 0));
   let fsec = 'statuses';
   function filterMenu(anchor) {
     const box = h('div', { class: 'flt' });
@@ -226,7 +229,7 @@ export async function renderApps({ unitId = '' } = {}) {
     const foot = h('div', { class: 'flt-foot' });
     const changed = () => { saveF(); drawList(); paintNav(); paintList(); };
     const pick = (key, id, single) => {
-      if (single) f.age = f.age === id ? 0 : id;
+      if (single) f[key] = f[key] === id ? EMPTY[key] : id;
       else f[key] = f[key].includes(id) ? f[key].filter(x => x !== id) : [...f[key], id];
       changed();
     };
@@ -239,7 +242,7 @@ export async function renderApps({ unitId = '' } = {}) {
         e.stopPropagation();
         closeMenu();
         const name = await promptDlg('Сохранить фильтр', 'Название', '');
-        if (name && name.trim()) setSaved([...saved(), { name: name.trim().slice(0, 40), f: { statuses: f.statuses, prios: f.prios, pms: f.pms, units: f.units, store: f.store, age: f.age } }]);
+        if (name && name.trim()) setSaved([...saved(), { name: name.trim().slice(0, 40), f: { statuses: f.statuses, prios: f.prios, prodUpd: f.prodUpd, pms: f.pms, units: f.units, store: f.store, age: f.age } }]);
       } }, icon('plus', 13), 'Сохранить как свой'));
     const paintList = () => {
       if (fsec === 'saved') {
@@ -255,7 +258,7 @@ export async function renderApps({ unitId = '' } = {}) {
       search.hidden = opts.length < 6;
       search.placeholder = 'Поиск: ' + label.toLowerCase();
       const shown = opts.filter(o => !q || String(o.label).toLowerCase().includes(q));
-      const isOn = o => (single ? f.age === o.id : f[key].includes(o.id));
+      const isOn = o => (single ? f[key] === o.id : f[key].includes(o.id));
       fill(list, shown.length
         ? shown.map(o => h('button', { class: 'menu-item aud-item' + (isOn(o) ? ' on' : ''), role: single ? 'menuitemradio' : 'menuitemcheckbox', 'aria-checked': String(isOn(o)),
           onclick: e => { e.stopPropagation(); pick(key, o.id, single); } },
@@ -264,7 +267,7 @@ export async function renderApps({ unitId = '' } = {}) {
       fill(foot,
         h('button', { class: 'link-btn', onclick: e => { e.stopPropagation(); apply({}); paintNav(); paintList(); } }, 'Сбросить всё'),
         h('span', { class: 'flt-foot-r' },
-          countOf(key) > 0 && h('button', { class: 'link-btn', onclick: e => { e.stopPropagation(); if (single) f.age = 0; else f[key] = []; changed(); } }, 'Очистить'),
+          countOf(key) > 0 && h('button', { class: 'link-btn', onclick: e => { e.stopPropagation(); f[key] = Array.isArray(EMPTY[key]) ? [] : EMPTY[key]; changed(); } }, 'Очистить'),
           h('span', { class: 'muted' }, `${shown.length} из ${opts.length}`)));
     };
     fill(box, nav, h('div', { class: 'flt-pane' }, search, list), foot);
@@ -291,6 +294,7 @@ export async function renderApps({ unitId = '' } = {}) {
     const label = (key, id) => ((sections().find(x => x[0] === key) || [, , []])[2].find(o => o.id === id) || { label: id || '—' }).label;
     fill(chips,
       ['statuses', 'prios', 'pms', 'units', 'store'].flatMap(key => f[key].map(id => chip(label(key, id), drop(key, id)))),
+      f.prodUpd && chip('Prod UPD: ' + label('prodUpd', f.prodUpd), () => { f.prodUpd = ''; saveF(); drawList(); }),
       onlyWork && chip('В работе', () => { onlyWork = false; drawList(); }),
       f.age > 0 && chip(`не трогали > ${f.age} дн.`, () => { f.age = 0; saveF(); drawList(); }),
       active() > 1 && h('button', { class: 'link-btn', onclick: () => apply({}) }, 'Сбросить всё'));
@@ -330,6 +334,9 @@ export async function renderApps({ unitId = '' } = {}) {
         prioMark(o, S.priorityOptions.indexOf(o), S.priorityOptions.length, 15), o.name)),
       { sep: true },
       { label: 'Без приоритета', icon: 'x', action: () => bulk({ priority: '' }, 'Приоритет снят') }]); } }, 'Приоритет', icon('chevron', 13)),
+    h('button', { class: 'btn sm', disabled: !sel.size, 'aria-haspopup': 'menu', onclick: e => { e.stopPropagation(); menu(e.currentTarget, [{ title: 'Prod UPD' },
+      { label: 'Есть', icon: 'done', action: () => bulk({ prodUpd: true }, 'Prod UPD: есть') },
+      { label: 'Нет', icon: 'x', action: () => bulk({ prodUpd: false }, 'Prod UPD: нет') }]); } }, 'Prod UPD', icon('chevron', 13)),
     isSuper() && h('button', { class: 'btn sm', disabled: !sel.size, 'aria-haspopup': 'menu', onclick: e => { e.stopPropagation(); menu(e.currentTarget, [{ title: 'Перенести в юнит' },
       ...units().map(u => ({ label: u.name, icon: 'board', action: async () => {
         const list = apps.filter(a => sel.has(a.id) && a.unitId !== u.id);
@@ -456,7 +463,7 @@ function settingsMenu(anchor, reload) {
 
 /** Строки с подписанными колонками: приложение · юнит · статус · сейчас в работе · PM. */
 /** Подписи колонок списка — одна строка над всеми группами. */
-const SORT_COLS = [['name', 'Приложение'], ['status', 'Статус'], ['prio', 'Приоритет'], ['work', 'Сейчас в работе'], ['updated', 'Обновлено'], ['pm', 'PM']];
+const SORT_COLS = [['name', 'Приложение'], ['status', 'Статус'], ['prio', 'Приоритет'], ['prodUpd', 'Prod UPD'], ['work', 'Сейчас в работе'], ['updated', 'Обновлено'], ['pm', 'PM']];
 /** Шапка колонок; клик по колонке — сортировка: по убыванию → по возрастанию → как было (onSort(key)). */
 export const appHead = (sort, onSort) => h('div', { class: 'ap-row ap-head', role: 'row' },
   SORT_COLS.map(([key, label]) => {
@@ -473,6 +480,7 @@ const sortVal = (a, key) => {
     // как в колонке: «Нет в App Store» — отдельное состояние после всех статусов (по убыванию — сверху)
     case 'status': return a.storeOk === false ? S.appStatuses.length : S.appStatuses.findIndex(x => x.id === a.status);
     case 'prio': return S.priorityOptions.findIndex(o => o.id === a.priority);
+    case 'prodUpd': return a.prodUpd ? 1 : 0;
     case 'work': { const r = a.active !== 0 && (a.requests || []).find(x => !x.done); return r ? 1 + (r.progress || 0) / 1000 : 0; }
     case 'updated': return a.lastActivity || '';
     case 'pm': return ((personById(appPm(a)) || {}).name || '').toLowerCase();
@@ -504,6 +512,7 @@ export function appTable(apps, reload, sel, onPick, withUnit, sort) {
         h('span', null, appStatusCell(st, a)),
         // приоритет — своей колонкой: шеврон и название, как в Jira
         h('span', { class: 'ap-prio' }, po ? [prioTag(a.priority), h('span', null, po.name)] : h('span', { class: 'muted' }, '—')),
+        h('span', { class: 'ap-produpd' }, a.prodUpd ? [icon('done', 14), h('span', null, 'Есть')] : h('span', { class: 'muted' }, '—')),
         // запрос открыт, а работы нет (active 0) — отправлено в Apple, ждём ответа
         h('span', { class: 'ap-work' }, req && a.active === 0 ? h('span', { class: 'muted' }, 'Ждём ответа Apple') : req ? workSummary(req) : h('span', { class: 'muted' }, '—')),
         h('span', { class: 'muted ap-upd', title: a.lastActivity ? fmtDate(a.lastActivity.slice(0, 10)) : '' }, a.lastActivity ? relTime(a.lastActivity) : '—'),
@@ -559,6 +568,7 @@ export function openAppPanel(a, onChange, page = null) {
   if (!page) document.addEventListener('keydown', onKey, true);
   const body = h('div', { class: 'up-body' });
   const side = page ? h('aside', { class: 'app-side' }) : null;  // справа на странице: свойства, команда, даты
+  const teamNode = page ? appTeam(a) : null;  // команда грузится один раз: правка полей в правой колонке не сбрасывает блок
   let notes = null;
   let noteBox = null;  // поле заметки — для «Добавить заметку» в меню
   const loadNotes = () => call('getAppNotes', { appId: a.id }).then(list => { notes = list; draw(); }).catch(showErr);
@@ -569,6 +579,11 @@ export function openAppPanel(a, onChange, page = null) {
       a = fresh;
       const i = S.apps.findIndex(x => x.id === a.id);
       if (i >= 0) S.apps[i] = { ...S.apps[i], ...fresh };
+      // обновляем кэш списка приложений: при возврате «Назад» строка сразу свежая, без мигания
+      for (const k of ['apps:', 'apps:' + a.unitId]) {
+        const cached = peek(k);
+        if (Array.isArray(cached) && cached.some(x => x.id === a.id)) keep(k, cached.map(x => (x.id === a.id ? { ...x, ...fresh } : x)));
+      }
       draw();
       redrawHead();
       if (onChange) onChange();
@@ -618,6 +633,10 @@ export function openAppPanel(a, onChange, page = null) {
       },
     }, units().map(x => h('option', { value: x.id, selected: x.id === a.unitId }, x.name)));
     const prioSel = prioSelect(S.priorityOptions, a.priority, v => save({ priority: v }), { disabled: !manage });
+    const prodUpdSel = h('select', {
+      class: 'inp', 'aria-label': 'Prod UPD', disabled: !manage,
+      onchange: e => save({ prodUpd: e.target.value === '1' }),
+    }, h('option', { value: '0', selected: !a.prodUpd }, 'Нет'), h('option', { value: '1', selected: !!a.prodUpd }, 'Есть'));
     const reqs = [...a.requests].sort(byCreated);
     const updates = reqs.filter(r => r.type === 'update');
     const rejects = reqs.filter(isReject);
@@ -635,7 +654,7 @@ export function openAppPanel(a, onChange, page = null) {
     // блоки карточки — по раскладке человека (порядок и видимость: «⋯» → «Настроить карточку»)
     const parts = {
       props: h('section', { class: 'ap-props' },
-        field('Статус', h('div', { class: 'ap-st-chip' }, h('span', { class: 'dot', style: { background: st ? st.color : 'var(--border-strong)' } }), statusSel)), field('Юнит', ceo ? unitSel : h('div', { class: 'ap-static' }, u ? u.name : '—')), field('Приоритет', prioSel)),
+        field('Статус', h('div', { class: 'ap-st-chip' }, h('span', { class: 'dot', style: { background: st ? st.color : 'var(--border-strong)' } }), statusSel)), field('Юнит', ceo ? unitSel : h('div', { class: 'ap-static' }, u ? u.name : '—')), field('Приоритет', prioSel), field('Prod UPD', prodUpdSel)),
       // где приложение сейчас: статус, с какого числа, текущие этапы открытых работ
       now: h('section', null,
         h('div', { class: 'up-head' }, h('h3', null, 'Сейчас')),
@@ -699,7 +718,7 @@ export function openAppPanel(a, onChange, page = null) {
     if (page) {
       // на странице «Статус / Юнит / Приоритет» уходят в правую колонку, остальные блоки — по раскладке человека
       fill(body, L.order.filter(id => id !== 'props' && !L.hidden.includes(id)).map(id => parts[id]));
-      fill(side, parts.props, appTeam(a), appDates(a));
+      fill(side, parts.props, teamNode, appDates(a));
     } else fill(body, L.order.filter(id => !L.hidden.includes(id)).map(id => parts[id]));
   };
   // «Настроить карточку» — сразу на нужной вкладке (пустые Info и Быстрый доступ открывают свою)

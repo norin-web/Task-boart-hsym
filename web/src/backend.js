@@ -362,6 +362,7 @@ const appOut = r => ({
   id: r.id, unitId: r.unit_id, name: r.name, color: r.color || '', status: r.status, info: json(r.info, {}) || {},
   priority: r.priority || '', statusAt: r.status_at || '', iconUrl: r.icon_url || '', storeName: r.store_name || '',
   storeOk: r.store_ok == null ? null : !!r.store_ok, storeCheckedAt: r.store_checked_at || '', checks: cleanChecks(r.checks), ownFields: cleanOwnFields(r.own_fields),
+  prodUpd: !!r.prod_upd,
   order: r.ord, archived: !!r.archived, shelf: r.archived ? (r.shelf || 'deleted') : '', shelvedAt: r.shelved_at || '', isTest: !!r.is_test, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
@@ -2366,7 +2367,7 @@ export function createBackend(db, opts = {}) {
         id: uid('app'), unit_id: unit.id, name: req(str(p.name, 120), 'Название'), color: color(p.color, PALETTE[Math.floor(Math.random() * PALETTE.length)]),
         status: (statuses.find(x => x.id === p.status) || statuses.find(x => x.kind === 'dev') || statuses[0]).id, info: {}, ord: (await maxOrd('apps', { unit_id: unit.id })) + 1,
         archived: false, is_test: !!p.test, created_by: actor(ctx), created_at: ts, updated_at: ts,
-        priority: await validPriority(p.priority), status_at: ts, icon_url: iconUrl(p.iconUrl), store_name: str(p.storeName, 200),
+        priority: await validPriority(p.priority), status_at: ts, icon_url: iconUrl(p.iconUrl), store_name: str(p.storeName, 200), prod_upd: !!p.prodUpd,
       };
       // ссылка на стор — сразу в поле «App Store», если оно есть
       const store = p.storeUrl && (await appFields()).find(f => f.kind === 'link' && /app ?store/i.test(f.name) && !/connect/i.test(f.name));
@@ -2478,6 +2479,7 @@ export function createBackend(db, opts = {}) {
       const patch = {};
       if (p.status) patch.status = String(p.status);
       if ('priority' in p) patch.priority = String(p.priority ?? '');
+      if ('prodUpd' in p) patch.prodUpd = !!p.prodUpd;
       if (p.unitId) patch.unitId = String(p.unitId);
       if (!ids.length || !Object.keys(patch).length) return [];
       const out = [];
@@ -2514,6 +2516,7 @@ export function createBackend(db, opts = {}) {
       if ('storeName' in p) upd.store_name = str(p.storeName, 200);
       if ('checks' in p) upd.checks = cleanChecks(p.checks);
       if ('ownFields' in p) upd.own_fields = cleanOwnFields(p.ownFields);
+      if ('prodUpd' in p) upd.prod_upd = !!p.prodUpd;
       if ('order' in p && Number.isFinite(Number(p.order))) upd.ord = Number(p.order);
       if ('unitId' in p && p.unitId !== a.unit_id) upd.unit_id = (await findUnit(p.unitId)).id;
       let linkChanges = [];
