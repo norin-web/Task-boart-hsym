@@ -1674,3 +1674,31 @@ test('getDesignOverview: тексты и мета включают свои эт
     assert.deepEqual(designerTexts, []);
   } finally { await api.pg.close(); }
 });
+
+test('dev_stage_flags: анимации (Animation / Motion Design) в «Запросах», без ложных срабатываний и утечек исполнителя', async () => {
+  const api = await setup();
+  try {
+    const { admin, designer, dev, A } = await team(api);
+    const { app, request } = await api.as(admin, () => api('createApp', { name: 'Motion Tracker', unitId: A.id }));
+    const ios = await api('createTask', { unitId: A.id, title: 'Motion Tracker - [New App] - iOS', appId: app.id, parentId: request.id, kind: 'stage', step: 'ios', assigneeId: dev.id, departmentId: 'd_ios' });
+    // название приложения содержит «Motion», но этапа анимаций нет → animation = ''
+    const before = (await api.as(admin, () => api('getBoard', { unitId: A.id }))).tasks;
+    assert.equal(before.find(t => t.id === request.id).flags.animation, '');
+    assert.equal(before.find(t => t.id === ios.id).flags.animation, '');
+
+    // добавили кастомный этап Animation (открыт) → у CEO виден статус 'none' и исполнитель, у разработчика исполнитель скрыт
+    const anim = await api('createTask', { unitId: A.id, title: 'Motion Tracker - [New App] - Animation', appId: app.id, parentId: request.id, kind: 'stage', step: 'xanim1', assigneeId: designer.id, departmentId: 'd_design', status: 'in_progress' });
+    const midCeo = (await api.as(admin, () => api('getBoard', { unitId: A.id }))).tasks;
+    assert.equal(midCeo.find(t => t.id === request.id).flags.animation, 'none');
+    assert.equal(midCeo.find(t => t.id === request.id).flags.animationWho, designer.id);
+    const midDev = (await api.as(dev, () => api('getBoard', { unitId: A.id }))).tasks;
+    assert.equal(midDev.find(t => t.id === ios.id).flags.animation, 'none');
+    assert.equal(midDev.find(t => t.id === ios.id).flags.animationWho, '');
+
+    // закрыли этап Animation → animation = 'done'
+    await api.as(admin, () => api('updateTask', { id: anim.id, patch: { status: 'done' } }));
+    const after = (await api.as(admin, () => api('getBoard', { unitId: A.id }))).tasks;
+    assert.equal(after.find(t => t.id === request.id).flags.animation, 'done');
+    assert.equal(after.find(t => t.id === ios.id).flags.animation, 'done');
+  } finally { await api.pg.close(); }
+});

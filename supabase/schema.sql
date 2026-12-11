@@ -3836,14 +3836,16 @@ begin
     'account', case when coalesce(r.request_type, '') <> 'new_app' then ''
       when acc.n = 0 then 'none' when acc.done > 0 then 'done' else 'pending' end,
     'texts', case when tx.n = 0 then '' when tx.open > 0 then 'none' else 'done' end,
+    'animation', case when anim.n = 0 then '' when anim.open > 0 then 'none' else 'done' end,
     'backend', case when be.n = 0 then case when st.kind = 'stage' and st.backend_need = 'no' then 'off' else '' end
       when be.open > 0 then 'open' else 'done' end,
-    -- с какого момента висит (метки «· N д», 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты — с начала этапа
-    'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''),
-    -- кто делает (строки «Запросы» на карточке): только CEO, PM и RM — сами этапы «Аккаунт», «Тексты», «Backend»
+    -- с какого момента висит (метки «· N д», 2026-12-01): заявка на аккаунт и запрос бэкенда — с создания, тексты и анимации — с начала этапа
+    'accountAt', coalesce(acc.at, ''), 'backendAt', coalesce(be.at, ''), 'textsAt', coalesce(tx.at, ''), 'animationAt', coalesce(anim.at, ''),
+    -- кто делает (строки «Запросы» на карточке): только CEO, PM и RM — сами этапы «Аккаунт», «Тексты», «Анимации», «Backend»
     -- сотруднику и лиду не видны, их исполнителей функция (security definer) наружу им не отдаёт
     'accountWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(acc.who, '') else '' end,
     'textsWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(tx.who, '') else '' end,
+    'animationWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(anim.who, '') else '' end,
     'backendWho', case when v_sys or v_su or v_acc in ('moderator', 'rm') then coalesce(be.who, '') else '' end)
     from st
     left join tasks r on r.id = st.req
@@ -3855,6 +3857,13 @@ begin
                                min(nullif(x.started_at, '')) filter (where not task_done(x.id)) at,
                                (array_agg(x.assignee_id order by x.created_at desc))[1] who from tasks x
                          where x.parent_id = st.req and x.kind = 'stage' and x.step = 'meta' and not x.archived) tx
+    cross join lateral (select count(*) n, count(*) filter (where not task_done(m.id)) open,
+                               min(nullif(m.started_at, '')) filter (where not task_done(m.id)) at,
+                               (array_agg(m.assignee_id order by m.created_at desc))[1] who from tasks m
+                         where m.parent_id = st.req and m.kind = 'stage' and not m.archived
+                           and (m.step in ('animation', 'motion')
+                                or (case when m.title ~ ' - \[[^\]]+\] - ' then regexp_replace(m.title, '^.* - \[[^\]]+\] - ', '')
+                                         else split_part(m.title, ' · ', 1) end) ~* '(анимац|animat|моушн|motion)')) anim
     cross join lateral (select count(*) n, count(*) filter (where not task_done(b.id)) open,
                                min(b.created_at) filter (where not task_done(b.id)) at,
                                (array_agg(b.assignee_id order by b.created_at desc))[1] who from tasks b

@@ -775,6 +775,7 @@ function requestsBlock(t) {
   const f = t.flags;
   const rows = [
     f.texts && { ic: 'edit', name: 'Тексты', done: f.texts === 'done', at: f.textsAt, who: f.textsWho },
+    f.animation && { ic: 'zap', name: 'Анимации', done: f.animation === 'done', at: f.animationAt, who: f.animationWho },
     (f.account === 'pending' || f.account === 'done') && { ic: 'lock', name: 'Аккаунт', done: f.account === 'done', at: f.accountAt, who: f.accountWho },
     (f.backend === 'open' || f.backend === 'done') && { ic: 'code', name: 'Бэкенд', done: f.backend === 'done', at: f.backendAt, who: f.backendWho },
   ].filter(Boolean);
